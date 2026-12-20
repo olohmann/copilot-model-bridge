@@ -52,6 +52,37 @@ public struct CopilotModel: Codable, Sendable, Equatable, Identifiable {
     public var isAvailable: Bool { status == "available" }
 }
 
+extension CopilotModel {
+    /// Lists and flags the server leaves out or sends as null (older servers
+    /// did for models Copilot lists without endpoints) decode as empty or
+    /// false, so one odd catalog entry can't make the whole catalog unreadable.
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        func list(_ key: CodingKeys) throws -> [String] { try c.decodeIfPresent([String].self, forKey: key) ?? [] }
+        func flag(_ key: CodingKeys) throws -> Bool { try c.decodeIfPresent(Bool.self, forKey: key) ?? false }
+        let id = try c.decode(String.self, forKey: .id)
+        self.init(
+            id: id,
+            name: try c.decodeIfPresent(String.self, forKey: .name) ?? id,
+            vendor: try c.decodeIfPresent(String.self, forKey: .vendor) ?? "",
+            status: try c.decodeIfPresent(String.self, forKey: .status) ?? "available",
+            version: try c.decodeIfPresent(String.self, forKey: .version),
+            preview: try flag(.preview),
+            api: try c.decodeIfPresent(String.self, forKey: .api),
+            endpoints: try list(.endpoints),
+            contextWindow: try c.decodeIfPresent(Int.self, forKey: .contextWindow),
+            maxPromptTokens: try c.decodeIfPresent(Int.self, forKey: .maxPromptTokens),
+            maxOutputTokens: try c.decodeIfPresent(Int.self, forKey: .maxOutputTokens),
+            vision: try flag(.vision),
+            tools: try flag(.tools),
+            parallelToolCalls: try flag(.parallelToolCalls),
+            structuredOutputs: try flag(.structuredOutputs),
+            files: try flag(.files),
+            reasoningEfforts: try list(.reasoningEfforts),
+            firstSeen: try c.decodeIfPresent(Date.self, forKey: .firstSeen) ?? Date())
+    }
+}
+
 /// A catalog change the server saw since it started.
 public struct CatalogChange: Codable, Sendable, Equatable {
     public var time: Date

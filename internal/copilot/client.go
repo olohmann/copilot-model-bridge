@@ -107,6 +107,13 @@ func NewClient(opts Options) *Client {
 	return c
 }
 
+func orEmpty(s []string) []string {
+	if s == nil {
+		return []string{}
+	}
+	return s
+}
+
 func orDefault(v, fallback string) string {
 	if v != "" {
 		return v
@@ -451,9 +458,10 @@ func (c *Client) setCatalogLocked(cat *catalogResponse) {
 			ToolCalls:         m.Capabilities.Supports.ToolCalls,
 			ParallelToolCalls: m.Capabilities.Supports.ParallelToolCalls,
 			StructuredOutputs: m.Capabilities.Supports.StructuredOutputs,
-			ReasoningEfforts:  m.Capabilities.Supports.ReasoningEffort,
-			Endpoints:         m.SupportedEndpoints,
-			Status:            status,
+			// Some older catalog entries list no endpoints; clients get [], not null.
+			ReasoningEfforts: orEmpty(m.Capabilities.Supports.ReasoningEffort),
+			Endpoints:        orEmpty(m.SupportedEndpoints),
+			Status:           status,
 		})
 	}
 	c.history.update(models, now, c.logger)

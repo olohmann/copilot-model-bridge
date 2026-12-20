@@ -236,7 +236,16 @@ final class AppModel {
         guard let client, !refreshingModels else { return }
         refreshingModels = true
         defer { refreshingModels = false }
-        guard let snapshot = try? await (refresh ? client.refreshModels() : client.models()) else { return }
+        let snapshot: ModelCatalogSnapshot
+        do {
+            snapshot = try await refresh ? client.refreshModels() : client.models()
+        } catch {
+            // Show why instead of "Loading models…" forever; a later load replaces it.
+            if models == nil || models?.models.isEmpty == true {
+                models = ModelCatalogSnapshot(models: [], error: error.localizedDescription)
+            }
+            return
+        }
         models = snapshot
         guard snapshot.error == nil, !snapshot.models.isEmpty else { return }
         if let note = modelTracker.update(snapshot.models).notification {

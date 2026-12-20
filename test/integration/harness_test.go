@@ -38,6 +38,8 @@ var catalog = []copilottest.Model{
 	{ID: "claude-test-5.5", Endpoints: []string{"/chat/completions", "/v1/messages"}, Vision: true},
 	{ID: "gemini-noschema", Endpoints: []string{"/chat/completions"}, NoSchema: true},
 	{ID: "retired-model", Endpoints: []string{"/chat/completions"}, Disabled: true},
+	// Copilot lists some older models without supported_endpoints.
+	{ID: "legacy-gpt", Hidden: true},
 }
 
 var discard = slog.New(slog.NewTextHandler(io.Discard, nil))

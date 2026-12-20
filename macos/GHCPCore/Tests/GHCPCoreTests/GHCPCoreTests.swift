@@ -476,6 +476,19 @@ final class StubProtocol: URLProtocol, @unchecked Sendable {
         #expect(m.contextWindow == 1_000_000 && m.maxPromptTokens == nil && m.reasoningEfforts == ["low", "high"] && m.isAvailable)
     }
 
+    /// Servers up to 2.0.0-beta.4 sent null for models Copilot lists without
+    /// endpoints; one such model must not make the whole catalog unreadable.
+    @Test func decodesModelsWithNullOrMissingLists() throws {
+        let json = """
+        {"models":[{"id":"gpt-4o","name":"GPT-4o","vendor":"Azure OpenAI","preview":false,"status":"hidden",
+          "endpoints":null,"vision":false,"tools":true,"parallel_tool_calls":false,"structured_outputs":false,
+          "files":false,"first_seen":"2026-12-20T16:41:03.211026+01:00"}],"changes":[]}
+        """
+        let s = try AdminJSON.decoder().decode(ModelCatalogSnapshot.self, from: Data(json.utf8))
+        let m = try #require(s.models.first)
+        #expect(m.id == "gpt-4o" && m.endpoints.isEmpty && m.reasoningEfforts.isEmpty && m.tools && !m.isAvailable)
+    }
+
     final class MemoryStore: ModelTrackerStore {
         var data: Data?
         func load() -> Data? { data }

@@ -318,6 +318,31 @@ func TestAdmin_TokenAndLoopbackHost(t *testing.T) {
 			t.Errorf("%s: status %d, want %d", c.name, resp.StatusCode, c.status)
 		}
 	}
+	// Catalog entries Copilot lists without endpoints or reasoning levels
+	// arrive as empty lists: the Mac app can't decode null there.
+	req, _ := http.NewRequest("GET", adm.URL+"/admin/v1/models", nil)
+	req.Header.Set("Authorization", "Bearer admin-token")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var catalog struct {
+		Models []map[string]any `json:"models"`
+	}
+	decode(t, resp, 200, &catalog)
+	found := false
+	for _, m := range catalog.Models {
+		found = found || m["id"] == "legacy-gpt"
+		for _, field := range []string{"endpoints", "reasoning_efforts"} {
+			if _, ok := m[field].([]any); !ok {
+				t.Errorf("model %v: %s = %v, want a list", m["id"], field, m[field])
+			}
+		}
+	}
+	if !found {
+		t.Fatal("legacy-gpt missing from the admin catalog")
+	}
+
 	// The admin API is not reachable through the public server.
 	if resp := e.get("/admin/v1/status"); resp.StatusCode != http.StatusNotFound {
 		t.Fatalf("public /admin/v1/status = %d", resp.StatusCode)
