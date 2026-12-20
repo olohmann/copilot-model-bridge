@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Copilot models</title>
+<style>
+  :root { color-scheme: light dark; --muted: #6b7280; --line: #d1d5db; --chip: #eef2ff; --chip-fg: #3730a3; --new: #059669; }
+  @media (prefers-color-scheme: dark) { :root { --muted: #9ca3af; --line: #374151; --chip: #1e1b4b; --chip-fg: #c7d2fe; --new: #34d399; } }
+  body { font: 14px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; margin: 2rem auto; max-width: 1200px; padding: 0 1rem; }
+  h1 { font-size: 1.5rem; margin: 0 0 .25rem; }
+  h2 { font-size: 1.1rem; margin: 2rem 0 .5rem; }
+  .muted { color: var(--muted); }
+  code { font: 12.5px ui-monospace, SFMono-Regular, Menlo, monospace; }
+  .error { border: 1px solid #dc2626; border-radius: 6px; padding: .75rem 1rem; margin: 1rem 0; }
+  .bases { display: grid; grid-template-columns: max-content 1fr; gap: .2rem 1rem; margin: 1rem 0; }
+  .controls { display: flex; flex-wrap: wrap; gap: 1rem; align-items: center; margin: 1rem 0 .5rem; }
+  input[type=search] { font: inherit; padding: .35rem .6rem; min-width: 18rem; border: 1px solid var(--line); border-radius: 6px; background: transparent; color: inherit; }
+  table { border-collapse: collapse; width: 100%; }
+  th, td { text-align: left; padding: .4rem .5rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { cursor: pointer; user-select: none; white-space: nowrap; font-weight: 600; }
+  th[aria-sort=ascending]::after { content: " ▲"; font-size: .7em; }
+  th[aria-sort=descending]::after { content: " ▼"; font-size: .7em; }
+  td.num { text-align: right; font-variant-numeric: tabular-nums; }
+  .chip { display: inline-block; padding: 0 .4rem; margin: 0 .2rem .2rem 0; border-radius: 4px; background: var(--chip); color: var(--chip-fg); font-size: 12px; }
+  .new { color: var(--new); font-weight: 600; font-size: 12px; }
+  .status-hidden td, .status-disabled td { opacity: .7; }
+  ul.changes { padding-left: 1.2rem; }
+</style>
+</head>
+<body>
+<h1>Copilot models</h1>
+<p class="muted">Models available through this server (version {{.Version}}).
+  {{with .Counts}}{{index . "available"}} available, {{index . "hidden"}} hidden, {{index . "disabled"}} disabled by policy.{{end}}</p>
+
+{{if .Error}}<div class="error" role="alert">The model catalog is unavailable: {{.Error}}</div>{{end}}
+
+<div class="bases">
+  <span>OpenAI API</span><code>{{.Base}}/v1</code>
+  <span>Ollama API</span><code>{{.Base}}</code>
+  <span>Description</span><span><a href="/openapi.json">OpenAPI 3.1 spec</a> · <a href="/v1/models?all=true">/v1/models?all=true</a> (needs the API key if one is set)</span>
+</div>
+
+<div class="controls">
+  <input type="search" id="filter" placeholder="Filter by name, ID, vendor or capability" aria-label="Filter models" autofocus>
+  <label><input type="checkbox" class="status" value="available" checked> available</label>
+  <label><input type="checkbox" class="status" value="hidden"> hidden</label>
+  <label><input type="checkbox" class="status" value="disabled"> disabled</label>
+  <span class="muted" id="shown"></span>
+</div>
+
+<table id="models">
+<thead><tr>
+  <th>Model</th><th>Vendor</th><th>Status</th><th title="Upstream API this server uses for chat requests">API</th>
+  <th title="Context window in tokens">Context</th><th title="Maximum output tokens">Output</th>
+  <th>Capabilities</th><th>Reasoning levels</th><th title="When this server first saw the model">First seen</th>
+</tr></thead>
+<tbody>
+{{range .Models}}
+<tr class="status-{{.Status}}" data-status="{{.Status}}">
+  <td data-sort="{{.Name}}"><strong>{{.Name}}</strong>{{if .New}} <span class="new">new</span>{{end}}<br><code>{{.ID}}</code></td>
+  <td>{{.Vendor}}</td>
+  <td>{{.Status}}</td>
+  <td>{{.API}}</td>
+  <td class="num" data-sort="{{tokenSort .ContextWindow}}">{{tokens .ContextWindow}}</td>
+  <td class="num" data-sort="{{tokenSort .MaxOutputTokens}}">{{tokens .MaxOutputTokens}}</td>
+  <td>{{if .ToolCalls}}<span class="chip">tools</span>{{end}}{{if .ParallelToolCalls}}<span class="chip">parallel tools</span>{{end}}{{if .Vision}}<span class="chip">vision</span>{{end}}{{if .StructuredOutputs}}<span class="chip">json schema</span>{{end}}{{if .SupportsFiles}}<span class="chip">files</span>{{end}}{{if .ReasoningEfforts}}<span class="chip">reasoning</span>{{end}}{{if .Preview}}<span class="chip">preview</span>{{end}}</td>
+  <td>{{join .ReasoningEfforts ", "}}</td>
+  <td data-sort="{{.FirstSeen.Unix}}">{{if .AtStart}}<span class="muted">at start</span>{{else}}{{date .FirstSeen}}{{end}}</td>
+</tr>
+{{end}}
+</tbody>
+</table>
+<p class="muted">"At start": in the catalog when this server started{{if not .StartedAt.IsZero}} ({{date .StartedAt}}){{end}}. Disabled models must be enabled in your Copilot settings first.</p>
+
+<h2>Recent changes</h2>
+{{if .Changes}}
+<ul class="changes">
+{{range .Changes}}<li><span class="muted">{{date .Time}}</span> <code>{{.Model}}</code> {{if eq .Change "added"}}added ({{.Status}}){{else if eq .Change "removed"}}removed{{else}}now {{.Status}}{{end}}</li>
+{{end}}
+</ul>
+{{else}}
+<p class="muted">No changes since this server started. The catalog is refreshed when it is used and older than ten minutes.</p>
+{{end}}
+
+<script>
+(() => {
+  const rows = [...document.querySelectorAll("#models tbody tr")];
+  const filter = document.getElementById("filter");
+  const statuses = [...document.querySelectorAll("input.status")];
+  const shown = document.getElementById("shown");
+  const apply = () => {
+    const q = filter.value.trim().toLowerCase();
+    const on = new Set(statuses.filter(s => s.checked).map(s => s.value));
+    let n = 0;
+    for (const r of rows) {
+      const show = on.has(r.dataset.status) && (!q || r.textContent.toLowerCase().includes(q));
+      r.hidden = !show;
+      if (show) n++;
+    }
+    shown.textContent = n + " of " + rows.length + " shown";
+  };
+  filter.addEventListener("input", apply);
+  statuses.forEach(s => s.addEventListener("change", apply));
+  const heads = [...document.querySelectorAll("#models th")];
+  heads.forEach((th, i) => th.addEventListener("click", () => {
+    const asc = th.getAttribute("aria-sort") !== "ascending";
+    heads.forEach(h => h.removeAttribute("aria-sort"));
+    th.setAttribute("aria-sort", asc ? "ascending" : "descending");
+    const key = r => { const c = r.cells[i]; return c.dataset.sort ?? c.textContent.trim(); };
+    const num = rows.every(r => { const k = key(r); return k === "" || !isNaN(k); });
+    rows.sort((a, b) => {
+      const x = key(a), y = key(b);
+      const d = num ? Number(x) - Number(y) : x.localeCompare(y);
+      return asc ? d : -d;
+    });
+    const body = document.querySelector("#models tbody");
+    rows.forEach(r => body.appendChild(r));
+  }));
+  apply();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,2130 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Copilot Model Bridge",
+    "version": "__VERSION__",
+    "summary": "OpenAI-, Anthropic- and Ollama-compatible APIs for GitHub Copilot models.",
+    "description": "One server offers the OpenAI Chat Completions and Responses APIs and the Anthropic Messages API under `/v1`, and the Ollama API under `/api`, both backed by the models of the signed-in GitHub Copilot account.\n\nWhen the server runs with `API_KEY`, every operation except the public ones (health, metrics, documentation, `/` and `/api/version`) needs the key as `Authorization: Bearer <key>` or `x-api-key: <key>`.\n\nThe model catalog changes as GitHub adds and retires models: list it with `GET /v1/models?all=true` or browse `/models`.",
+    "license": {
+      "name": "MIT",
+      "identifier": "MIT"
+    }
+  },
+  "servers": [
+    {
+      "url": "/",
+      "description": "This server"
+    }
+  ],
+  "security": [
+    {
+      "bearer": []
+    },
+    {
+      "apiKey": []
+    }
+  ],
+  "tags": [
+    {
+      "name": "OpenAI",
+      "description": "OpenAI Chat Completions API. Point OpenAI clients at `<server>/v1`."
+    },
+    {
+      "name": "Agents",
+      "description": "Native APIs for coding agents, relayed to Copilot without translation: the OpenAI Responses API for Codex and the Anthropic Messages API for Claude Code. Only models of the matching family work: GPT models (and others with `/responses` in `endpoints`) for Responses, Claude models for Messages."
+    },
+    {
+      "name": "Ollama",
+      "description": "Ollama API. Point Ollama clients at `<server>`."
+    },
+    {
+      "name": "Server",
+      "description": "Health, metrics and documentation."
+    }
+  ],
+  "paths": {
+    "/v1/chat/completions": {
+      "post": {
+        "tags": [
+          "OpenAI"
+        ],
+        "operationId": "createChatCompletion",
+        "summary": "Create a chat completion",
+        "description": "Sends the conversation to a Copilot model. The server picks the upstream API the model supports (Chat Completions, Responses or Anthropic Messages) and translates as needed. Requests are stateless: send the whole conversation, including tool results, every time. With `stream: true` the response is a stream of `chat.completion.chunk` server-sent events ending with `data: [DONE]`.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChatCompletionRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The completion, or a stream of chunks when `stream` is true.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatCompletion"
+                }
+              },
+              "text/event-stream": {
+                "schema": {
+                  "type": "string",
+                  "description": "Server-sent events: each `data:` line is a ChatCompletionChunk, ending with `data: [DONE]`."
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request, e.g. an unsupported parameter for the model.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OpenAIError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong API key, or the server is not signed in to GitHub.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OpenAIError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown model.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OpenAIError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Copilot rate limit or quota exceeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OpenAIError"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Copilot failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OpenAIError"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "The completion timed out.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OpenAIError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/models": {
+      "get": {
+        "tags": [
+          "OpenAI"
+        ],
+        "operationId": "listModels",
+        "summary": "List models",
+        "description": "Lists the chat models of the Copilot account. The objects carry both OpenAI fields (`object`, `created`, `owned_by`) and Anthropic fields (`type`, `created_at`, `display_name`), so either SDK can parse them, plus capability fields. A request with an `anthropic-version` header lists only models that speak the Anthropic Messages API.",
+        "parameters": [
+          {
+            "name": "all",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            },
+            "description": "Include models hidden from the Copilot model picker and models disabled by policy."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The models.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelList"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong API key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OpenAIError"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The catalog is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OpenAIError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/models/{id}": {
+      "get": {
+        "tags": [
+          "OpenAI"
+        ],
+        "operationId": "retrieveModel",
+        "summary": "Retrieve a model",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The model, including hidden and disabled ones.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Model"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown model.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OpenAIError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong API key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OpenAIError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/": {
+      "get": {
+        "tags": [
+          "Ollama"
+        ],
+        "operationId": "ollamaRoot",
+        "summary": "Ollama liveness probe",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Always `Ollama is running`.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/chat": {
+      "post": {
+        "tags": [
+          "Ollama"
+        ],
+        "operationId": "ollamaChat",
+        "summary": "Chat (Ollama)",
+        "description": "Ollama chat with tools, `think` and `format`. Streams NDJSON unless `stream` is false.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OllamaChatRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The reply, or NDJSON chunks; the last one has `done: true` and the token counts.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OllamaChatResponse"
+                }
+              },
+              "application/x-ndjson": {
+                "schema": {
+                  "type": "string",
+                  "description": "One JSON object per line, each a OllamaChatResponse; the last has `done: true`."
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OllamaError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong API key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OllamaError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown model.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OllamaError"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Copilot failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OllamaError"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "Timed out.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OllamaError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/generate": {
+      "post": {
+        "tags": [
+          "Ollama"
+        ],
+        "operationId": "ollamaGenerate",
+        "summary": "Generate (Ollama)",
+        "description": "Single-prompt completion. `raw` and `suffix` are not supported. An empty prompt returns immediately (Ollama's model-load probe).",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OllamaGenerateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The reply, or NDJSON chunks.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OllamaGenerateResponse"
+                }
+              },
+              "application/x-ndjson": {
+                "schema": {
+                  "type": "string",
+                  "description": "One JSON object per line, each a OllamaGenerateResponse; the last has `done: true`."
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OllamaError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong API key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OllamaError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown model.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OllamaError"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Copilot failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OllamaError"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "Timed out.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OllamaError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/tags": {
+      "get": {
+        "tags": [
+          "Ollama"
+        ],
+        "operationId": "ollamaTags",
+        "summary": "List models (Ollama)",
+        "responses": {
+          "200": {
+            "description": "The available models.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "models"
+                  ],
+                  "properties": {
+                    "models": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/OllamaModel"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong API key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OllamaError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/show": {
+      "post": {
+        "tags": [
+          "Ollama"
+        ],
+        "operationId": "ollamaShow",
+        "summary": "Show a model (Ollama)",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "model": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string",
+                    "deprecated": true
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Model details and capabilities.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OllamaShowResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown model.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OllamaError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong API key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OllamaError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/ps": {
+      "get": {
+        "tags": [
+          "Ollama"
+        ],
+        "operationId": "ollamaPs",
+        "summary": "Running models (Ollama)",
+        "description": "Always empty: Copilot models are not loaded locally.",
+        "responses": {
+          "200": {
+            "description": "No running models.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "models": {
+                      "type": "array",
+                      "maxItems": 0
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/version": {
+      "get": {
+        "tags": [
+          "Ollama"
+        ],
+        "operationId": "ollamaVersion",
+        "summary": "Server version (Ollama)",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "The version.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "version"
+                  ],
+                  "properties": {
+                    "version": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/healthz": {
+      "get": {
+        "tags": [
+          "Server"
+        ],
+        "operationId": "health",
+        "summary": "Health",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Healthy.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/metrics": {
+      "get": {
+        "tags": [
+          "Server"
+        ],
+        "operationId": "metrics",
+        "summary": "Prometheus metrics",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Metrics in the Prometheus text format.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/models": {
+      "get": {
+        "tags": [
+          "Server"
+        ],
+        "operationId": "modelsPage",
+        "summary": "Models page",
+        "security": [],
+        "description": "HTML page listing every model of the account with capabilities, limits, status and recent catalog changes.",
+        "responses": {
+          "200": {
+            "description": "The page.",
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The page, with the catalog error.",
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The page; the server is not signed in.",
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/openapi.json": {
+      "get": {
+        "tags": [
+          "Server"
+        ],
+        "operationId": "openapi",
+        "summary": "This OpenAPI description",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "The description.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/responses": {
+      "post": {
+        "tags": [
+          "Agents"
+        ],
+        "operationId": "createResponse",
+        "summary": "Create a response (OpenAI Responses API)",
+        "description": "Relayed to Copilot's Responses API. Requests are stateless: `store` must be false or absent and `previous_response_id` is not supported, so send the whole conversation (Codex does). Model IDs are those of `GET /v1/models`; the model must list `/responses` in `endpoints`. Streams receive `: keepalive` comments while the model is silent.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "model",
+                  "input"
+                ],
+                "additionalProperties": true,
+                "description": "An OpenAI Responses API request.",
+                "properties": {
+                  "model": {
+                    "type": "string"
+                  },
+                  "input": {
+                    "oneOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "array",
+                        "items": {
+                          "type": "object"
+                        }
+                      }
+                    ]
+                  },
+                  "instructions": {
+                    "type": "string"
+                  },
+                  "stream": {
+                    "type": "boolean"
+                  },
+                  "tools": {
+                    "type": "array",
+                    "items": {
+                      "type": "object"
+                    }
+                  },
+                  "reasoning": {
+                    "type": "object",
+                    "properties": {
+                      "effort": {
+                        "type": "string"
+                      },
+                      "summary": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "include": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "store": {
+                    "const": false
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The response object, or its server-sent events when `stream` is true.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "description": "An OpenAI Responses API response object."
+                }
+              },
+              "text/event-stream": {
+                "schema": {
+                  "type": "string",
+                  "description": "Responses API streaming events (`response.created` … `response.completed`). A failure after the stream started ends it with `response.failed`."
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request, e.g. a model without the Responses API.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OpenAIError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong API key, or not signed in.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OpenAIError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Copilot rate limit or quota exceeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OpenAIError"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Copilot failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OpenAIError"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "Timed out (`AGENT_COMPLETION_TIMEOUT`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OpenAIError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/messages": {
+      "post": {
+        "tags": [
+          "Agents"
+        ],
+        "operationId": "createMessage",
+        "summary": "Create a message (Anthropic Messages API)",
+        "description": "Relayed to Copilot's Messages API. The model must list `/v1/messages` in `endpoints` (Claude models). Streams receive `ping` events while the model is silent. Errors use Anthropic's shape.",
+        "parameters": [
+          {
+            "name": "anthropic-version",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Forwarded to Copilot."
+          },
+          {
+            "name": "anthropic-beta",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Forwarded to Copilot."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "model",
+                  "messages",
+                  "max_tokens"
+                ],
+                "additionalProperties": true,
+                "description": "An Anthropic Messages API request.",
+                "properties": {
+                  "model": {
+                    "type": "string",
+                    "description": "A Claude model ID; Anthropic-style IDs such as `claude-sonnet-5-5` or with a date suffix are accepted."
+                  },
+                  "messages": {
+                    "type": "array",
+                    "items": {
+                      "type": "object"
+                    }
+                  },
+                  "system": {
+                    "oneOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "array",
+                        "items": {
+                          "type": "object"
+                        }
+                      }
+                    ]
+                  },
+                  "max_tokens": {
+                    "type": "integer"
+                  },
+                  "stream": {
+                    "type": "boolean"
+                  },
+                  "tools": {
+                    "type": "array",
+                    "items": {
+                      "type": "object"
+                    }
+                  },
+                  "thinking": {
+                    "type": "object"
+                  },
+                  "output_config": {
+                    "type": "object"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The message, or its server-sent events when `stream` is true.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "description": "An Anthropic message object."
+                }
+              },
+              "text/event-stream": {
+                "schema": {
+                  "type": "string",
+                  "description": "Messages API streaming events (`message_start` … `message_stop`). A failure after the stream started ends it with an `error` event."
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request, e.g. a model without the Messages API.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnthropicError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong API key, or not signed in.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnthropicError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Copilot rate limit or quota exceeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnthropicError"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Copilot failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnthropicError"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "Timed out (`AGENT_COMPLETION_TIMEOUT`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnthropicError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/messages/count_tokens": {
+      "post": {
+        "tags": [
+          "Agents"
+        ],
+        "operationId": "countMessageTokens",
+        "summary": "Count tokens (Anthropic Messages API)",
+        "parameters": [
+          {
+            "name": "anthropic-version",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Forwarded to Copilot."
+          },
+          {
+            "name": "anthropic-beta",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Forwarded to Copilot."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "model",
+                  "messages"
+                ],
+                "additionalProperties": true
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The token count.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "input_tokens"
+                  ],
+                  "properties": {
+                    "input_tokens": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnthropicError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong API key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnthropicError"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearer": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "The server's API_KEY."
+      },
+      "apiKey": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "x-api-key",
+        "description": "The server's API_KEY (Anthropic style)."
+      }
+    },
+    "schemas": {
+      "ChatCompletionRequest": {
+        "type": "object",
+        "required": [
+          "messages"
+        ],
+        "additionalProperties": true,
+        "description": "OpenAI Chat Completions request. Fields not listed are forwarded when the model's API supports them.",
+        "properties": {
+          "model": {
+            "type": "string",
+            "description": "Copilot model ID, e.g. `claude-sonnet-5.5`. Omit to use the server's DEFAULT_MODEL."
+          },
+          "messages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChatMessage"
+            },
+            "minItems": 1
+          },
+          "stream": {
+            "type": "boolean"
+          },
+          "stream_options": {
+            "type": "object",
+            "properties": {
+              "include_usage": {
+                "type": "boolean"
+              }
+            }
+          },
+          "temperature": {
+            "type": "number"
+          },
+          "top_p": {
+            "type": "number"
+          },
+          "max_tokens": {
+            "type": "integer"
+          },
+          "max_completion_tokens": {
+            "type": "integer"
+          },
+          "stop": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            ]
+          },
+          "n": {
+            "type": "integer",
+            "const": 1
+          },
+          "reasoning_effort": {
+            "type": "string",
+            "description": "One of the model's `supported_reasoning_efforts`."
+          },
+          "tools": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "type",
+                "function"
+              ],
+              "properties": {
+                "type": {
+                  "const": "function"
+                },
+                "function": {
+                  "type": "object",
+                  "required": [
+                    "name"
+                  ],
+                  "properties": {
+                    "name": {
+                      "type": "string"
+                    },
+                    "description": {
+                      "type": "string"
+                    },
+                    "parameters": {
+                      "type": "object"
+                    },
+                    "strict": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "tool_choice": {
+            "oneOf": [
+              {
+                "enum": [
+                  "none",
+                  "auto",
+                  "required"
+                ]
+              },
+              {
+                "type": "object"
+              }
+            ]
+          },
+          "parallel_tool_calls": {
+            "type": "boolean"
+          },
+          "response_format": {
+            "type": "object",
+            "required": [
+              "type"
+            ],
+            "description": "`json_schema` needs a model with `supports_structured_outputs`.",
+            "properties": {
+              "type": {
+                "enum": [
+                  "text",
+                  "json_object",
+                  "json_schema"
+                ]
+              },
+              "json_schema": {
+                "type": "object",
+                "required": [
+                  "name",
+                  "schema"
+                ],
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "description": {
+                    "type": "string"
+                  },
+                  "schema": {
+                    "type": "object"
+                  },
+                  "strict": {
+                    "type": "boolean"
+                  }
+                }
+              }
+            }
+          },
+          "user": {
+            "type": "string"
+          }
+        }
+      },
+      "ChatMessage": {
+        "type": "object",
+        "required": [
+          "role"
+        ],
+        "properties": {
+          "role": {
+            "enum": [
+              "system",
+              "developer",
+              "user",
+              "assistant",
+              "tool"
+            ]
+          },
+          "content": {
+            "description": "Text, or content parts: `text`, `image_url`, and `file` (PDF or text as a data URI; models with `supports_files`).",
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "type"
+                  ],
+                  "properties": {
+                    "type": {
+                      "enum": [
+                        "text",
+                        "image_url",
+                        "file"
+                      ]
+                    }
+                  }
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "tool_calls": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ToolCall"
+            }
+          },
+          "tool_call_id": {
+            "type": "string"
+          },
+          "reasoning_content": {
+            "type": "string",
+            "description": "Reasoning text, when the model provides it."
+          }
+        }
+      },
+      "ToolCall": {
+        "type": "object",
+        "required": [
+          "id",
+          "type",
+          "function"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "type": {
+            "const": "function"
+          },
+          "function": {
+            "type": "object",
+            "required": [
+              "name",
+              "arguments"
+            ],
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "arguments": {
+                "type": "string",
+                "description": "JSON-encoded arguments."
+              }
+            }
+          }
+        }
+      },
+      "Usage": {
+        "type": "object",
+        "properties": {
+          "prompt_tokens": {
+            "type": "integer"
+          },
+          "completion_tokens": {
+            "type": "integer"
+          },
+          "total_tokens": {
+            "type": "integer"
+          },
+          "prompt_tokens_details": {
+            "type": "object",
+            "properties": {
+              "cached_tokens": {
+                "type": "integer"
+              }
+            }
+          },
+          "completion_tokens_details": {
+            "type": "object",
+            "properties": {
+              "reasoning_tokens": {
+                "type": "integer"
+              }
+            }
+          }
+        }
+      },
+      "ChatCompletion": {
+        "type": "object",
+        "required": [
+          "id",
+          "object",
+          "created",
+          "model",
+          "choices"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "object": {
+            "const": "chat.completion"
+          },
+          "created": {
+            "type": "integer"
+          },
+          "model": {
+            "type": "string"
+          },
+          "choices": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "index": {
+                  "type": "integer"
+                },
+                "message": {
+                  "$ref": "#/components/schemas/ChatMessage"
+                },
+                "finish_reason": {
+                  "enum": [
+                    "stop",
+                    "length",
+                    "tool_calls",
+                    "content_filter",
+                    null
+                  ]
+                }
+              }
+            }
+          },
+          "usage": {
+            "$ref": "#/components/schemas/Usage"
+          }
+        }
+      },
+      "ChatCompletionChunk": {
+        "type": "object",
+        "required": [
+          "id",
+          "object",
+          "created",
+          "model",
+          "choices"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "object": {
+            "const": "chat.completion.chunk"
+          },
+          "created": {
+            "type": "integer"
+          },
+          "model": {
+            "type": "string"
+          },
+          "choices": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "index": {
+                  "type": "integer"
+                },
+                "delta": {
+                  "type": "object",
+                  "properties": {
+                    "role": {
+                      "type": "string"
+                    },
+                    "content": {
+                      "type": "string"
+                    },
+                    "reasoning_content": {
+                      "type": "string"
+                    },
+                    "tool_calls": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "index": {
+                            "type": "integer"
+                          },
+                          "id": {
+                            "type": "string"
+                          },
+                          "type": {
+                            "type": "string"
+                          },
+                          "function": {
+                            "type": "object",
+                            "properties": {
+                              "name": {
+                                "type": "string"
+                              },
+                              "arguments": {
+                                "type": "string"
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                "finish_reason": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              }
+            }
+          },
+          "usage": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Usage"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Set on the last chunk when `stream_options.include_usage` is true."
+          }
+        }
+      },
+      "Model": {
+        "type": "object",
+        "required": [
+          "id",
+          "object",
+          "type",
+          "created",
+          "created_at",
+          "owned_by",
+          "display_name"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "object": {
+            "const": "model"
+          },
+          "created": {
+            "type": "integer",
+            "description": "Unix time this server first saw the model."
+          },
+          "owned_by": {
+            "type": "string"
+          },
+          "type": {
+            "const": "model"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "display_name": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "vendor": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          },
+          "preview": {
+            "type": "boolean"
+          },
+          "status": {
+            "enum": [
+              "available",
+              "hidden",
+              "disabled"
+            ],
+            "description": "`hidden`: served but not in the Copilot model picker; `disabled`: must be enabled in the Copilot policy settings."
+          },
+          "api": {
+            "enum": [
+              "chat_completions",
+              "responses"
+            ],
+            "description": "Upstream API used for chat requests."
+          },
+          "endpoints": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Copilot endpoints the model supports."
+          },
+          "context_window": {
+            "type": "integer"
+          },
+          "max_prompt_tokens": {
+            "type": "integer"
+          },
+          "max_output_tokens": {
+            "type": "integer"
+          },
+          "supports_vision": {
+            "type": "boolean"
+          },
+          "supports_tools": {
+            "type": "boolean"
+          },
+          "supports_parallel_tool_calls": {
+            "type": "boolean"
+          },
+          "supports_structured_outputs": {
+            "type": "boolean"
+          },
+          "supports_files": {
+            "type": "boolean"
+          },
+          "supports_reasoning_effort": {
+            "type": "boolean"
+          },
+          "supported_reasoning_efforts": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "ModelList": {
+        "type": "object",
+        "required": [
+          "object",
+          "data",
+          "has_more"
+        ],
+        "properties": {
+          "object": {
+            "const": "list"
+          },
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Model"
+            }
+          },
+          "has_more": {
+            "const": false
+          },
+          "first_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "last_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "OpenAIError": {
+        "type": "object",
+        "required": [
+          "error"
+        ],
+        "properties": {
+          "error": {
+            "type": "object",
+            "required": [
+              "message",
+              "type"
+            ],
+            "properties": {
+              "message": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string"
+              },
+              "param": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "code": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            }
+          }
+        }
+      },
+      "OllamaMessage": {
+        "type": "object",
+        "required": [
+          "role"
+        ],
+        "properties": {
+          "role": {
+            "enum": [
+              "system",
+              "user",
+              "assistant",
+              "tool"
+            ]
+          },
+          "content": {
+            "type": "string"
+          },
+          "thinking": {
+            "type": "string",
+            "description": "Reasoning text, when `think` is set and the model provides it."
+          },
+          "images": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "contentEncoding": "base64"
+            }
+          },
+          "tool_calls": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "function": {
+                  "type": "object",
+                  "required": [
+                    "name",
+                    "arguments"
+                  ],
+                  "properties": {
+                    "index": {
+                      "type": "integer"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "arguments": {
+                      "type": "object"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "tool_name": {
+            "type": "string",
+            "description": "On `tool` messages: the function whose result this is."
+          },
+          "tool_call_id": {
+            "type": "string"
+          }
+        }
+      },
+      "OllamaOptions": {
+        "type": "object",
+        "additionalProperties": true,
+        "description": "Supported: temperature, top_p, num_predict, stop. Others are ignored.",
+        "properties": {
+          "temperature": {
+            "type": "number"
+          },
+          "top_p": {
+            "type": "number"
+          },
+          "num_predict": {
+            "type": "integer"
+          },
+          "stop": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "OllamaThink": {
+        "description": "`true` uses the model's default reasoning; a level (`low`, `medium`, `high`, …) must be one the model supports; `false` turns reasoning off where possible.",
+        "oneOf": [
+          {
+            "type": "boolean"
+          },
+          {
+            "type": "string"
+          }
+        ]
+      },
+      "OllamaFormat": {
+        "description": "`\"json\"` for JSON output, or a JSON schema (needs a model with structured outputs).",
+        "oneOf": [
+          {
+            "const": "json"
+          },
+          {
+            "type": "object"
+          }
+        ]
+      },
+      "OllamaChatRequest": {
+        "type": "object",
+        "required": [
+          "messages"
+        ],
+        "properties": {
+          "model": {
+            "type": "string",
+            "description": "Copilot model ID, e.g. `claude-sonnet-5.5`. Omit to use the server's DEFAULT_MODEL."
+          },
+          "messages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OllamaMessage"
+            }
+          },
+          "tools": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "stream": {
+            "type": "boolean",
+            "default": true
+          },
+          "think": {
+            "$ref": "#/components/schemas/OllamaThink"
+          },
+          "format": {
+            "$ref": "#/components/schemas/OllamaFormat"
+          },
+          "options": {
+            "$ref": "#/components/schemas/OllamaOptions"
+          },
+          "keep_alive": {
+            "description": "Ignored."
+          }
+        }
+      },
+      "OllamaChatResponse": {
+        "type": "object",
+        "required": [
+          "model",
+          "created_at",
+          "message",
+          "done"
+        ],
+        "properties": {
+          "model": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "message": {
+            "$ref": "#/components/schemas/OllamaMessage"
+          },
+          "done": {
+            "type": "boolean"
+          },
+          "done_reason": {
+            "type": "string"
+          },
+          "total_duration": {
+            "type": "integer"
+          },
+          "load_duration": {
+            "type": "integer"
+          },
+          "prompt_eval_count": {
+            "type": "integer"
+          },
+          "prompt_eval_duration": {
+            "type": "integer"
+          },
+          "eval_count": {
+            "type": "integer"
+          },
+          "eval_duration": {
+            "type": "integer"
+          }
+        }
+      },
+      "OllamaGenerateRequest": {
+        "type": "object",
+        "properties": {
+          "model": {
+            "type": "string",
+            "description": "Copilot model ID, e.g. `claude-sonnet-5.5`. Omit to use the server's DEFAULT_MODEL."
+          },
+          "prompt": {
+            "type": "string"
+          },
+          "system": {
+            "type": "string"
+          },
+          "images": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "contentEncoding": "base64"
+            }
+          },
+          "stream": {
+            "type": "boolean",
+            "default": true
+          },
+          "think": {
+            "$ref": "#/components/schemas/OllamaThink"
+          },
+          "format": {
+            "$ref": "#/components/schemas/OllamaFormat"
+          },
+          "options": {
+            "$ref": "#/components/schemas/OllamaOptions"
+          },
+          "raw": {
+            "const": false
+          },
+          "keep_alive": {
+            "description": "Ignored."
+          }
+        }
+      },
+      "OllamaGenerateResponse": {
+        "type": "object",
+        "required": [
+          "model",
+          "created_at",
+          "response",
+          "done"
+        ],
+        "properties": {
+          "model": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "response": {
+            "type": "string"
+          },
+          "thinking": {
+            "type": "string"
+          },
+          "done": {
+            "type": "boolean"
+          },
+          "done_reason": {
+            "type": "string"
+          },
+          "total_duration": {
+            "type": "integer"
+          },
+          "load_duration": {
+            "type": "integer"
+          },
+          "prompt_eval_count": {
+            "type": "integer"
+          },
+          "prompt_eval_duration": {
+            "type": "integer"
+          },
+          "eval_count": {
+            "type": "integer"
+          },
+          "eval_duration": {
+            "type": "integer"
+          }
+        }
+      },
+      "OllamaModelDetails": {
+        "type": "object",
+        "properties": {
+          "format": {
+            "type": "string"
+          },
+          "family": {
+            "type": "string",
+            "description": "The model vendor."
+          },
+          "families": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "parameter_size": {
+            "type": "string"
+          },
+          "quantization_level": {
+            "type": "string"
+          }
+        }
+      },
+      "OllamaModel": {
+        "type": "object",
+        "required": [
+          "name",
+          "model"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          },
+          "modified_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "size": {
+            "type": "integer"
+          },
+          "digest": {
+            "type": "string"
+          },
+          "details": {
+            "$ref": "#/components/schemas/OllamaModelDetails"
+          }
+        }
+      },
+      "OllamaShowResponse": {
+        "type": "object",
+        "properties": {
+          "modelfile": {
+            "type": "string"
+          },
+          "parameters": {
+            "type": "string"
+          },
+          "template": {
+            "type": "string"
+          },
+          "details": {
+            "$ref": "#/components/schemas/OllamaModelDetails"
+          },
+          "model_info": {
+            "type": "object",
+            "description": "Includes `<family>.context_length`.",
+            "additionalProperties": true
+          },
+          "capabilities": {
+            "type": "array",
+            "items": {
+              "enum": [
+                "completion",
+                "tools",
+                "vision",
+                "thinking"
+              ]
+            }
+          },
+          "modified_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "OllamaError": {
+        "type": "object",
+        "required": [
+          "error"
+        ],
+        "properties": {
+          "error": {
+            "type": "string"
+          }
+        }
+      },
+      "AnthropicError": {
+        "type": "object",
+        "required": [
+          "type",
+          "error"
+        ],
+        "properties": {
+          "type": {
+            "const": "error"
+          },
+          "error": {
+            "type": "object",
+            "required": [
+              "type",
+              "message"
+            ],
+            "properties": {
+              "type": {
+                "type": "string"
+              },
+              "message": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

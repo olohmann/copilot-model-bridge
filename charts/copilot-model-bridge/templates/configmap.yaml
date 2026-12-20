@@ -1,0 +1,12 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "copilot-model-bridge.fullname" . }}
+  labels:
+    {{- include "copilot-model-bridge.labels" . | nindent 4 }}
+data:
+  PORT: {{ .Values.config.port | quote }}
+  LOG_LEVEL: {{ .Values.config.logLevel | quote }}
+  {{- if .Values.config.defaultModel }}
+  DEFAULT_MODEL: {{ .Values.config.defaultModel | quote }}
+  {{- end }}

@@ -1,0 +1,4 @@
+/build/
+/GHCP.xcodeproj/
+/GHCPCore/.build/
+/GHCPCore/.swiftpm/

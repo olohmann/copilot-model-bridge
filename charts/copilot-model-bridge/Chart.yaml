@@ -1,0 +1,16 @@
+apiVersion: v2
+name: copilot-model-bridge
+description: Use GitHub Copilot models from OpenAI-, Anthropic- and Ollama-compatible clients
+type: application
+version: 0.1.0
+appVersion: "1.0.0"
+keywords:
+  - copilot
+  - openai
+  - llm
+  - proxy
+home: https://github.com/olohmann/copilot-model-bridge
+sources:
+  - https://github.com/olohmann/copilot-model-bridge
+maintainers:
+  - name: olohmann

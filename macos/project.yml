@@ -1,0 +1,94 @@
+name: GHCP
+options:
+  bundleIdPrefix: io.lohmann
+  deploymentTarget:
+    macOS: "27.0"
+  createIntermediateGroups: true
+  generateEmptyDirectories: true
+
+packages:
+  GHCPCore:
+    path: GHCPCore
+  Sparkle:
+    url: https://github.com/sparkle-project/Sparkle
+    from: 2.10.1
+
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    MACOSX_DEPLOYMENT_TARGET: "27.0"
+    ARCHS: arm64
+    ONLY_ACTIVE_ARCH: NO
+    MARKETING_VERSION: "1.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+
+targets:
+  GHCP:
+    type: application
+    platform: macOS
+    sources:
+      - path: GHCP
+    dependencies:
+      - package: GHCPCore
+      - package: Sparkle
+    info:
+      path: GHCP/Info.plist
+      properties:
+        CFBundleDisplayName: Copilot Model Bridge
+        CFBundleName: Copilot Model Bridge
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        LSUIElement: true
+        LSApplicationCategoryType: public.app-category.developer-tools
+        NSHumanReadableCopyright: "© 2026 Oliver Lohmann. MIT License. Unofficial; not affiliated with GitHub."
+        SUFeedURL: https://github.com/olohmann/copilot-model-bridge/releases/latest/download/appcast.xml
+        SUPublicEDKey: 4lOZqcAvOC2x/8EjChwRaPGq8Zhoe59NGpy1knhUsU4=
+        SUEnableAutomaticChecks: true
+        SUScheduledCheckInterval: 86400
+        # Not sandboxed: Sparkle installs in-process, no XPC launcher services.
+        SUEnableInstallerLauncherService: false
+        SUEnableDownloaderService: false
+    entitlements:
+      path: GHCP/GHCP.entitlements
+      properties: {}
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.lohmann.copilot-model-bridge
+        PRODUCT_NAME: "Copilot Model Bridge"
+        PRODUCT_MODULE_NAME: GHCP
+        ENABLE_HARDENED_RUNTIME: YES
+        # Supervises the server, which runs the user's gh: not sandboxed.
+        ENABLE_APP_SANDBOX: NO
+        ENABLE_USER_SCRIPT_SANDBOXING: NO
+        SWIFT_STRICT_CONCURRENCY: complete
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        CODE_SIGN_STYLE: Manual
+        # Ad-hoc for local builds; scripts/build-app.sh passes a Developer ID.
+        CODE_SIGN_IDENTITY: "-"
+        DEVELOPMENT_TEAM: ""
+        OTHER_CODE_SIGN_FLAGS: "$(inherited) --timestamp"
+        LD_RUNPATH_SEARCH_PATHS: "$(inherited) @executable_path/../Frameworks"
+      configs:
+        # Debug builds are ad-hoc signed; library validation would reject the
+        # ad-hoc Sparkle.framework (no Team ID) under the hardened runtime.
+        Debug:
+          ENABLE_HARDENED_RUNTIME: NO
+    postCompileScripts:
+      - name: Embed helpers
+        basedOnDependencyAnalysis: false
+        script: |
+          set -euo pipefail
+          SRC="${SRCROOT}/build/helpers"
+          DST="${TARGET_BUILD_DIR}/${CONTENTS_FOLDER_PATH}/Helpers"
+          if [ ! -x "${SRC}/copilot-model-bridge" ]; then
+            echo "error: helpers missing; run macos/scripts/fetch-helpers.sh first" >&2
+            exit 1
+          fi
+          # Start clean so helpers from older builds are never shipped.
+          rm -rf "${DST}"
+          mkdir -p "${DST}"
+          ditto "${SRC}/copilot-model-bridge" "${DST}/copilot-model-bridge"
+          IDENTITY="${EXPANDED_CODE_SIGN_IDENTITY:--}"
+          codesign --force --options runtime --sign "${IDENTITY}" \
+            $( [ "${IDENTITY}" = "-" ] && echo "--timestamp=none" || echo "--timestamp" ) \
+            --identifier io.lohmann.copilot-model-bridge.server "${DST}/copilot-model-bridge"

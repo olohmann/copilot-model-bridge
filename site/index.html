@@ -1,0 +1,243 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Copilot Model Bridge - GitHub Copilot Models for Every App on Your Mac</title>
+    <meta name="description" content="Copilot Model Bridge is a native macOS menu bar app that serves your GitHub Copilot models through a local OpenAI- and Ollama-compatible API, with live request activity, quota status, and an optional Raycast integration.">
+    <link rel="canonical" href="https://copilot-model-bridge.lohmann.io/">
+    <meta property="og:type" content="website">
+    <meta property="og:title" content="Copilot Model Bridge - GitHub Copilot models in every app on your Mac">
+    <meta property="og:description" content="A native macOS menu bar app that runs a local OpenAI- and Ollama-compatible API for your GitHub Copilot models, with your own sign-in and live request activity.">
+    <meta property="og:url" content="https://copilot-model-bridge.lohmann.io/">
+    <meta property="og:image" content="https://copilot-model-bridge.lohmann.io/images/popover-light.png">
+    <meta property="og:image:alt" content="Copilot Model Bridge popover showing server status, Copilot account, quota, and recent requests">
+    <meta name="twitter:card" content="summary_large_image">
+    <link rel="icon" type="image/png" href="images/icon.png">
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+    <a class="skip-link" href="#main">Skip to content</a>
+    <header class="site-header">
+        <a class="brand" href="#main">
+            <img src="images/icon.png" width="40" height="40" alt="Copilot Model Bridge icon">
+            <span>Copilot Model Bridge</span>
+        </a>
+        <nav aria-label="Main navigation">
+            <a href="#features">Features</a>
+            <a href="#install">Install</a>
+            <a href="#server">Server</a>
+            <a href="https://github.com/olohmann/copilot-model-bridge">GitHub</a>
+        </nav>
+    </header>
+
+    <main id="main">
+        <section class="hero" aria-labelledby="hero-title">
+            <div class="hero-copy">
+                <p class="eyebrow">Native macOS menu bar app</p>
+                <h1 id="hero-title">GitHub Copilot models.<br>In every app on your Mac.</h1>
+                <p class="lead">Copilot Model Bridge runs a local OpenAI- and Ollama-compatible
+                    API for the models in your GitHub Copilot subscription. Sign in with your
+                    own Copilot account, point any client at localhost, and watch every
+                    request from your menu bar.</p>
+                <div class="actions">
+                    <a class="button" href="#install">Get Copilot Model Bridge</a>
+                    <a class="button secondary" href="https://github.com/olohmann/copilot-model-bridge">View source</a>
+                </div>
+                <p class="requirements-note">macOS 27+ &middot; Apple silicon &middot; Free and open source &middot; Unofficial</p>
+            </div>
+            <figure class="hero-preview">
+                <picture>
+                    <source media="(prefers-color-scheme: dark)" srcset="images/popover-dark.png">
+                    <img src="images/popover-light.png" width="444" height="689"
+                        alt="Copilot Model Bridge popover with the running server, the signed-in Copilot account, premium-request quota, the base URL, and recent requests">
+                </picture>
+                <figcaption>Server, sign-in, quota, and recent requests at a glance.</figcaption>
+            </figure>
+        </section>
+
+        <section id="features" aria-labelledby="features-title">
+            <h2 id="features-title">Your Copilot models, wherever you need them.</h2>
+            <p class="section-intro">A small SwiftUI companion that runs the open-source
+                copilot-model-bridge server on your Mac, so chat apps, scripts, and
+                launchers can use the models you already have.</p>
+            <div class="feature-grid">
+                <article>
+                    <h3>OpenAI &amp; Ollama API on localhost</h3>
+                    <p>Point any OpenAI- or Ollama-compatible client at
+                        <code>http://127.0.0.1:8080/v1</code>. Streaming, tool calling,
+                        vision, files, and reasoning effort all work. It listens on
+                        127.0.0.1 only.</p>
+                </article>
+                <article>
+                    <h3>Live activity</h3>
+                    <p>See each request's client, model, latency, time to first token,
+                        tool calls, tokens, and errors. The Activity window adds filters,
+                        per-model p50/p95 latency, and health details.</p>
+                </article>
+                <article>
+                    <h3>Your Copilot sign-in &amp; quota</h3>
+                    <p>No token to paste: it uses your own GitHub CLI (<code>gh</code>) sign-in.
+                        Your account and premium-request quota stay visible, with alerts for
+                        sign-out and low quota.</p>
+                </article>
+                <article>
+                    <h3>Private by design</h3>
+                    <p>Activity is request metadata, held in memory only. Prompts, responses,
+                        and tool arguments are never recorded. An optional client API key is
+                        stored in your Keychain.</p>
+                </article>
+                <article>
+                    <h3>Raycast, if you want it</h3>
+                    <p>Off by default. Turn it on to add a "GitHub Copilot (local)" provider
+                        to Raycast with every model in your catalog. You see a diff first,
+                        and only Copilot Model Bridge's own block is changed.</p>
+                </article>
+                <article>
+                    <h3>Always up to date</h3>
+                    <p>Sparkle checks for updates automatically. Every release is signed
+                        with a Developer ID and notarized by Apple.</p>
+                </article>
+            </div>
+            <div class="showcase">
+                <figure>
+                    <picture>
+                        <source media="(prefers-color-scheme: dark)" srcset="images/activity-requests-dark.png">
+                        <img src="images/activity-requests-light.png" width="1180" height="720" loading="lazy"
+                            alt="Activity window listing recent requests with client, model, latency, time to first token, tool calls, and tokens">
+                    </picture>
+                    <figcaption>Every request, with the numbers that matter.</figcaption>
+                </figure>
+                <figure>
+                    <picture>
+                        <source media="(prefers-color-scheme: dark)" srcset="images/activity-models-dark.png">
+                        <img src="images/activity-models-light.png" width="1180" height="720" loading="lazy"
+                            alt="Activity window comparing models by request count and p50 and p95 latency">
+                    </picture>
+                    <figcaption>Per-model latency, p50 and p95.</figcaption>
+                </figure>
+            </div>
+            <figure class="wide-preview">
+                <picture>
+                    <source media="(prefers-color-scheme: dark)" srcset="images/settings-integrations-dark.png">
+                    <img src="images/settings-integrations-light.png" width="640" height="628" loading="lazy"
+                        alt="Integrations settings with the optional Raycast integration, which is off by default">
+                </picture>
+                <figcaption>The Raycast integration is opt-in and shows you a diff before it writes.</figcaption>
+            </figure>
+        </section>
+
+        <section id="install" class="install-section" aria-labelledby="install-title">
+            <h2 id="install-title">Install Copilot Model Bridge</h2>
+            <p>You need <strong>macOS 27 or later on Apple silicon</strong> and an active
+                <strong>GitHub Copilot subscription</strong>. Docker and API tokens
+                are not needed.</p>
+            <h3>Homebrew</h3>
+            <pre><code>brew trust olohmann/tap
+brew install --cask olohmann/tap/copilot-model-bridge</code></pre>
+            <p class="small">Homebrew asks you to trust a third-party tap once before installing from it.</p>
+            <h3>Disk image</h3>
+            <p>Download the DMG from the latest GitHub release, then drag
+                <strong>Copilot Model Bridge</strong> to Applications. Releases are signed
+                with a Developer ID and notarized by Apple.</p>
+            <a class="button" href="https://github.com/olohmann/copilot-model-bridge/releases/latest">Download latest release</a>
+            <p class="small">Latest version: <span id="latest-version">v1.1.0</span><span id="release-date"></span>.
+                See all <a href="https://github.com/olohmann/copilot-model-bridge/releases">releases and release notes</a>.</p>
+            <h3>First run</h3>
+            <p>The app needs the <a href="https://cli.github.com/">GitHub CLI</a>; the Homebrew
+                cask installs it, otherwise run <code>brew install gh</code>. If the menu shows
+                <em>Not signed in</em>, click <strong>Sign In…</strong>. Terminal opens and runs
+                <code>gh auth login</code>; the app picks up the sign-in automatically.</p>
+        </section>
+
+        <section id="connect" aria-labelledby="connect-title">
+            <h2 id="connect-title">Point any client at it</h2>
+            <p class="section-intro">Use the base URL from the menu in any OpenAI-compatible
+                SDK, chat app, or tool. Ollama clients use the same port: <code>http://127.0.0.1:8080</code>.
+                To see every model and what it can do, open Models in the menu. Claude Code and Codex
+                can use your Copilot models too: turn them on in Settings → Agents.</p>
+            <pre><code>from openai import OpenAI
+
+client = OpenAI(
+    base_url="http://127.0.0.1:8080/v1",
+    api_key="unused",  # or your client API key, if you set one
+)
+resp = client.chat.completions.create(
+    model="claude-sonnet-5.5",
+    messages=[{"role": "user", "content": "Hello!"}],
+)
+print(resp.choices[0].message.content)</code></pre>
+            <p class="small"><code>GET /v1/models</code> lists the models available to your
+                Copilot account.</p>
+        </section>
+
+        <section id="server" class="install-section" aria-labelledby="server-title">
+            <h2 id="server-title">Run the server anywhere</h2>
+            <p>The app runs the <strong>copilot-model-bridge</strong> server, a small,
+                stateless Go server. Run it in Docker, on Kubernetes, or as a binary on Linux
+                and macOS, for example to share an endpoint with your team. On a server, it
+                authenticates with a GitHub token that has Copilot access.</p>
+            <h3>Docker</h3>
+            <pre><code>docker run --rm -p 8080:8080 \
+  -e GITHUB_TOKEN=ghp_your_copilot_token \
+  -e API_KEY=my-secret \
+  ghcr.io/olohmann/copilot-model-bridge:latest</code></pre>
+            <p>The multi-arch image (<code>linux/amd64</code>, <code>linux/arm64</code>) is
+                distroless and signed with cosign.</p>
+            <h3>Kubernetes / Helm</h3>
+            <pre><code>helm install copilot-proxy \
+  oci://ghcr.io/olohmann/copilot-model-bridge/charts/copilot-model-bridge \
+  --set secrets.githubToken=ghp_... \
+  --set secrets.apiKey=my-secret</code></pre>
+            <p>Binaries for Linux and macOS (amd64 and arm64) are attached to every
+                <a href="https://github.com/olohmann/copilot-model-bridge/releases/latest">release</a>.
+                Prometheus metrics, health checks, and every setting are documented in the
+                <a href="https://github.com/olohmann/copilot-model-bridge#readme">README</a>.</p>
+        </section>
+
+        <section class="faq" aria-labelledby="faq-title">
+            <h2 id="faq-title">A few things to know</h2>
+            <h3>What leaves my Mac?</h3>
+            <p>Only your requests to GitHub Copilot, sent with your own GitHub CLI sign-in,
+                and Sparkle's update checks against GitHub releases. The local API listens on 127.0.0.1, so other devices can't
+                reach it. Copilot Model Bridge adds no analytics of its own.</p>
+            <h3>Is this an official GitHub product?</h3>
+            <p>No. Copilot Model Bridge is an independent, open-source project. It is not
+                affiliated with or endorsed by GitHub. You need an active GitHub Copilot
+                subscription, and your use remains subject to its terms.</p>
+            <h3>Do I need Raycast?</h3>
+            <p>No. Any OpenAI- or Ollama-compatible client works. The Raycast integration is
+                optional and off by default; while it is off, the app never reads or writes
+                Raycast's files.</p>
+            <h3>Does it run on Intel Macs?</h3>
+            <p>No. The app requires Apple silicon and macOS 27 or later. On other machines,
+                <a href="#server">run the server</a> with Docker or a release binary.</p>
+            <p>Find settings, logs, and troubleshooting in the
+                <a href="https://github.com/olohmann/copilot-model-bridge#readme">README</a>.</p>
+        </section>
+    </main>
+
+    <footer class="site-footer">
+        <p>Copilot Model Bridge is an independent project and is not affiliated with or
+            endorsed by GitHub. "GitHub" and "Copilot" are trademarks of GitHub, Inc. and
+            Microsoft Corporation.</p>
+        <p>Made by <a href="https://github.com/olohmann">Oliver Lohmann</a>.
+            <a href="https://github.com/olohmann/copilot-model-bridge/blob/main/LICENSE">MIT license</a>.
+            <a href="https://github.com/olohmann/copilot-model-bridge">Source on GitHub</a>.</p>
+    </footer>
+    <script>
+        fetch("https://api.github.com/repos/olohmann/copilot-model-bridge/releases/latest")
+            .then((response) => response.ok ? response.json() : Promise.reject(response.status))
+            .then((release) => {
+                if (!/^v\d+\.\d+\.\d+$/.test(release.tag_name)) return;
+                document.getElementById("latest-version").textContent = release.tag_name;
+                const published = new Date(release.published_at);
+                if (!isNaN(published)) {
+                    document.getElementById("release-date").textContent = ", released " +
+                        published.toLocaleDateString("en", { year: "numeric", month: "long", day: "numeric" });
+                }
+            })
+            .catch(() => {});
+    </script>
+</body>
+</html>

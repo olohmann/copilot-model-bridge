@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://copilot-model-bridge.lohmann.io/sitemap.xml
