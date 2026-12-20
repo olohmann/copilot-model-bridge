@@ -334,6 +334,17 @@ import Testing
     }
 }
 
+@Suite struct UpdateChannelsTests {
+    @Test func betasFollowThePreReleaseBuildUntilTheUserChooses() {
+        #expect(UpdateChannels.includesBetas(appVersion: "2.0.0-beta.4", userChoice: nil))
+        #expect(!UpdateChannels.includesBetas(appVersion: "2.0.0", userChoice: nil))
+        #expect(!UpdateChannels.includesBetas(appVersion: "2.0.0-beta.4", userChoice: false))
+        #expect(UpdateChannels.includesBetas(appVersion: "2.0.0", userChoice: true))
+        #expect(UpdateChannels.allowed(includeBetas: true) == ["beta"])
+        #expect(UpdateChannels.allowed(includeBetas: false).isEmpty)
+    }
+}
+
 @Suite struct ProxyEnvironmentTests {
     @Test func loopbackAdminAndNoInheritedTokens() {
         let env = ProxyEnvironment.build(

@@ -61,6 +61,10 @@ private struct UpdatesSection: View {
         Section("Updates") {
             if updater.isAvailable {
                 Toggle("Automatically check for updates", isOn: $updater.automaticallyChecksForUpdates)
+                Toggle(isOn: $updater.includesBetaUpdates) {
+                    Text("Include beta versions")
+                    Text("Pre-releases for testing, before they reach everyone.")
+                }
                 HStack {
                     Text(lastChecked).foregroundStyle(.secondary)
                     Spacer()

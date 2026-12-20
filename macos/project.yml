@@ -41,7 +41,7 @@ targets:
         LSUIElement: true
         LSApplicationCategoryType: public.app-category.developer-tools
         NSHumanReadableCopyright: "© 2026 Oliver Lohmann. MIT License. Unofficial; not affiliated with GitHub."
-        SUFeedURL: https://github.com/olohmann/copilot-model-bridge/releases/latest/download/appcast.xml
+        SUFeedURL: https://copilot-model-bridge.lohmann.io/appcast.xml
         SUPublicEDKey: 4lOZqcAvOC2x/8EjChwRaPGq8Zhoe59NGpy1knhUsU4=
         SUEnableAutomaticChecks: true
         SUScheduledCheckInterval: 86400

@@ -5,24 +5,27 @@
 #
 #   --dry-run      Build, sign, and package everything, and sign the appcast with
 #                  a throwaway Sparkle key. No notarization, uploads, or tap push.
-#   --build N      Bundle build number (default: git commit count of HEAD).
+#   --build N      Bundle build number (default: derived from the version).
 #
 # Run it after release.yml has published the GitHub release for tag v<version>.
 # It attaches the DMG, the Sparkle update archive, and appcast.xml to that release,
-# then updates the Homebrew cask in olohmann/homebrew-tap.
+# updates the Homebrew cask in olohmann/homebrew-tap (stable releases only), and
+# redeploys the website, which serves the newest appcast as the update feed.
 #
 # Environment (see docs/macos-release.md):
 #   DEVELOPER_ID                            signing identity (default: Oliver Lohmann's Developer ID)
 #   NOTARY_PROFILE                          notarytool keychain profile (default: notarytool)
 #   ASC_KEY_PATH, ASC_KEY_ID, ASC_ISSUER_ID App Store Connect API key (overrides the profile)
 #   SPARKLE_ACCOUNT                         keychain account of the Sparkle key (default: copilot-model-bridge)
+#   SITE_REPO                               repository whose Pages serve the feed (default: olohmann/copilot-model-bridge)
 set -euo pipefail
 
 readonly APP_NAME="Copilot Model Bridge"
 readonly ARCHIVE_BASE="CopilotModelBridge"
 readonly RELEASE_REPO="olohmann/copilot-model-bridge"
 readonly SPARKLE_ACCOUNT="${SPARKLE_ACCOUNT:-copilot-model-bridge}"
-readonly FEED_URL="https://github.com/$RELEASE_REPO/releases/latest/download/appcast.xml"
+readonly SITE_REPO="${SITE_REPO:-$RELEASE_REPO}"
+readonly FEED_URL="https://copilot-model-bridge.lohmann.io/appcast.xml"
 DEVELOPER_ID="${DEVELOPER_ID:-Developer ID Application: Oliver Lohmann (QCRM9T8GD4)}"
 NOTARY_PROFILE="${NOTARY_PROFILE:-notarytool}"
 
@@ -68,8 +71,8 @@ done
 version="${positional[0]#v}"
 
 tag="v$version"
-# Pre-releases (X.Y.Z-beta.N) ship the DMG and zip only: no appcast and no
-# cask update, so stable users are never offered them.
+# Pre-releases (X.Y.Z-beta.N, X.Y.Z-rc.N) are published on the feed's beta
+# channel, which only users who include betas receive, and leave the cask alone.
 prerelease=0
 [[ "$version" == *-* ]] && prerelease=1
 build_dir="$mac_root/build"
@@ -98,6 +101,24 @@ need() {
 
 plist_value() { /usr/libexec/PlistBuddy -c "Print :$2" "$1" 2>/dev/null || true; }
 
+# Sparkle orders updates by CFBundleVersion, so it must grow with the version,
+# independent of the repository: MAJOR*10^7 + MINOR*10^5 + PATCH*10^3 + stage,
+# where stage is N for beta.N, 500+N for rc.N and 999 for the release itself.
+# 2.0.0-beta.4 is 20000004 and 2.0.0 is 20000999 (1.x used commit counts < 100).
+version_build_number() {
+    local re='^([0-9]+)\.([0-9]+)\.([0-9]+)(-(beta|rc)\.([0-9]+))?$'
+    [[ "$1" =~ $re ]] || return 1
+    local major=$((10#${BASH_REMATCH[1]})) minor=$((10#${BASH_REMATCH[2]})) patch=$((10#${BASH_REMATCH[3]}))
+    local stage=999
+    if [[ -n "${BASH_REMATCH[4]}" ]]; then
+        stage=$((10#${BASH_REMATCH[6]}))
+        ((stage >= 1 && stage < 500)) || return 1
+        [[ "${BASH_REMATCH[5]}" == rc ]] && stage=$((500 + stage))
+    fi
+    ((minor < 100 && patch < 100)) || return 1
+    echo $((major * 10000000 + minor * 100000 + patch * 1000 + stage))
+}
+
 # Prints a fresh Ed25519 private key (base64 seed) and its public key, one per line.
 ed25519_keygen() {
     local source="$work_dir/ed25519.swift"
@@ -125,7 +146,7 @@ step "Preconditions"
 
 [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]] || die "not a semantic version: $version"
 ((dry_run)) && log "DRY RUN: throwaway Sparkle key; no notarization, uploads, or tap push"
-((prerelease)) && log "PRE-RELEASE: uploads the DMG and zip only; no appcast, no Homebrew cask update"
+((prerelease)) && log "PRE-RELEASE: published on the feed's beta channel; no Homebrew cask update"
 
 need git ditto hdiutil codesign shasum plutil xmllint xcodegen xcodebuild ruby awk
 ((dry_run)) && need swift
@@ -158,7 +179,8 @@ else
     fi
 fi
 
-[[ -n "$build_number" ]] || build_number="$(git rev-list --count HEAD)"
+[[ -n "$build_number" ]] || build_number="$(version_build_number "$version")" ||
+    die "no build number for $version (use X.Y.Z, X.Y.Z-beta.N or X.Y.Z-rc.N, or pass --build N)"
 [[ "$build_number" =~ ^[0-9]+$ ]] || die "build number must be an integer: $build_number"
 
 rm -rf "$work_dir"
@@ -308,11 +330,12 @@ signature="$("$sign_update" -p "${sparkle_key_args[@]}" "$zip")" || die "sign_up
     die "EdDSA signature of $(basename "$zip") does not verify"
 log "EdDSA signature verified ($zip_length bytes)"
 
-# Carry over earlier items from the newest release that has an appcast.
+# Carry over earlier items from the newest release (pre-releases included) that
+# has an appcast: each release's appcast holds the whole feed.
 previous_items=""
 if command -v gh >/dev/null && gh auth status >/dev/null 2>&1; then
     previous_dir="$work_dir/previous"
-    for release_tag in $(gh release list --repo "$RELEASE_REPO" --limit 30 --exclude-drafts --exclude-pre-releases \
+    for release_tag in $(gh release list --repo "$RELEASE_REPO" --limit 30 --exclude-drafts \
         --json tagName --jq '.[].tagName' 2>/dev/null); do
         rm -rf "$previous_dir"
         if gh release download "$release_tag" --repo "$RELEASE_REPO" --pattern appcast.xml \
@@ -336,6 +359,8 @@ else
 fi
 
 pub_date="$(LC_ALL=C date -u '+%a, %d %b %Y %H:%M:%S +0000')"
+channel_element=""
+((prerelease)) && channel_element=$'\n            <sparkle:channel>beta</sparkle:channel>'
 {
     cat <<EOF
 <?xml version="1.0" encoding="utf-8"?>
@@ -349,7 +374,7 @@ pub_date="$(LC_ALL=C date -u '+%a, %d %b %Y %H:%M:%S +0000')"
             <title>Version $version</title>
             <pubDate>$pub_date</pubDate>
             <sparkle:version>$bundle_version</sparkle:version>
-            <sparkle:shortVersionString>$version</sparkle:shortVersionString>
+            <sparkle:shortVersionString>$version</sparkle:shortVersionString>$channel_element
             <sparkle:minimumSystemVersion>$min_os</sparkle:minimumSystemVersion>
             <sparkle:releaseNotesLink>$release_url</sparkle:releaseNotesLink>
             <enclosure url="$download_base/$(basename "$zip")" length="$zip_length" type="application/octet-stream" sparkle:edSignature="$signature"/>
@@ -372,9 +397,11 @@ dmg_sha="$(awk '{ print $1; exit }' "$dmg.sha256")"
 "$mac_root/scripts/update-cask.sh" "$version" "$dmg_sha" --render "$cask_out"
 
 assets=("$zip" "$dmg" "$dmg.sha256" "$dmg_alias" "$appcast")
-((prerelease)) && assets=("$zip" "$dmg" "$dmg.sha256")
+# The unversioned DMG serves releases/latest/download links, which pre-releases never are.
+((prerelease)) && assets=("$zip" "$dmg" "$dmg.sha256" "$appcast")
 if ((dry_run)); then
     log "[dry-run] skip: gh release upload $tag $(for a in "${assets[@]}"; do printf '%s ' "$(basename "$a")"; done)--clobber"
+    log "[dry-run] skip: gh workflow run pages.yml --repo $SITE_REPO (publishes the feed)"
     if ((prerelease)); then
         log "[dry-run] skip: Homebrew cask (pre-release)"
     elif command -v gh >/dev/null && gh auth status >/dev/null 2>&1; then
@@ -386,12 +413,12 @@ if ((dry_run)); then
 else
     gh release upload "$tag" "${assets[@]}" --repo "$RELEASE_REPO" --clobber
     log "Uploaded $((${#assets[@]})) assets to $tag"
+    gh workflow run pages.yml --repo "$SITE_REPO" --ref main ||
+        die "could not start the website deploy in $SITE_REPO; run its Website workflow to publish the feed"
+    log "Website deploy started in $SITE_REPO; it publishes this appcast at $FEED_URL"
     if ((prerelease)); then
-        log "Pre-release: appcast and Homebrew cask left unchanged"
+        log "Pre-release: Homebrew cask left unchanged"
     else
-        latest_tag="$(gh release view --repo "$RELEASE_REPO" --json tagName --jq .tagName 2>/dev/null || true)"
-        [[ "$latest_tag" == "$tag" ]] ||
-            warn "the latest release is ${latest_tag:-unknown}, not $tag; the feed URL serves that release's appcast"
         "$mac_root/scripts/update-cask.sh" "$version" "$dmg_sha"
     fi
 fi
@@ -414,7 +441,8 @@ Cask:      $cask_out
 Release:   $release_url
 EOF
 if ((prerelease)); then
-    echo "Download:  https://github.com/$RELEASE_REPO/releases/download/$tag/$(basename "$dmg") (pre-release; not in the feed)" >&2
+    echo "Download:  https://github.com/$RELEASE_REPO/releases/download/$tag/$(basename "$dmg") (pre-release: beta channel)" >&2
 else
-    printf 'Download:  %s\nFeed:      %s\n' "https://github.com/$RELEASE_REPO/releases/latest/download/$(basename "$dmg_alias")" "$FEED_URL" >&2
+    echo "Download:  https://github.com/$RELEASE_REPO/releases/latest/download/$(basename "$dmg_alias")" >&2
 fi
+echo "Feed:      $FEED_URL" >&2

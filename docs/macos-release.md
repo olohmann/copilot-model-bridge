@@ -2,26 +2,35 @@
 
 The macOS app (**Copilot Model Bridge**) is signed, notarized, and published from your Mac, not from CI.
 Each `v*` tag first runs `.github/workflows/release.yml`, which creates the GitHub release with the server
-binaries, the Docker image, and the Helm chart. Then `macos/scripts/release.sh` builds the app and attaches
-these assets to that release:
+binaries, the Docker image, and the Helm chart. Then `macos/scripts/release.sh` builds the app, attaches
+these assets to that release, and redeploys the website, which publishes the update feed:
 
 | Asset | Purpose |
 | --- | --- |
 | `CopilotModelBridge-<version>.zip` | Notarized, stapled app; the Sparkle update archive |
 | `CopilotModelBridge-<version>-arm64.dmg` (+ `.sha256`) | Signed, notarized, stapled disk image; used by the Homebrew cask |
-| `CopilotModelBridge-arm64.dmg` | The same DMG under a stable name, for `releases/latest/download/…` links |
-| `appcast.xml` | Sparkle feed with the EdDSA signature, served from `releases/latest/download/appcast.xml` |
+| `CopilotModelBridge-arm64.dmg` | The same DMG under a stable name, for `releases/latest/download/…` links (stable releases only) |
+| `appcast.xml` | The whole Sparkle feed, with this version's item and EdDSA signature first |
 
-The app's `SUFeedURL` is `https://github.com/olohmann/copilot-model-bridge/releases/latest/download/appcast.xml`.
-That URL always points at the **latest** release, so run `release.sh` for every stable tag. A stable tag
-without the macOS assets breaks the feed until a release that has them becomes the latest again.
+## The update feed
 
-**Pre-releases** (`vX.Y.Z-beta.N`, any version with a `-`) never become the latest release: the workflow
-publishes them as GitHub pre-releases, and `release.sh` uploads only the zip and the versioned DMG (with its
-`.sha256`), without `appcast.xml` or a Homebrew cask update. Stable users are never offered them. Testers
-install the DMG by hand; the next stable release reaches them through the normal feed, because its build
-number is higher. Docker pre-release images get only their exact version tag, and Helm skips pre-release
-charts unless `--devel` or `--version` is given.
+The app's `SUFeedURL` is `https://copilot-model-bridge.lohmann.io/appcast.xml`, on the website rather than
+on a GitHub release, so updates keep working across repository moves and while only pre-releases exist.
+The Website workflow (`pages.yml`) publishes the `appcast.xml` of the newest release that has one
+(`scripts/fetch-appcast.sh`); `release.sh` starts that workflow after uploading. Every appcast holds the
+whole feed: the new item plus up to nine items carried over from the previous appcast.
+
+**Pre-releases** (`vX.Y.Z-beta.N`, `vX.Y.Z-rc.N`) are GitHub pre-releases and never the latest release. Their
+feed items carry `<sparkle:channel>beta</sparkle:channel>`. The app offers them only with **Settings →
+Updates → Include beta versions**, which is on by default in beta builds and off in stable ones, so stable
+users are never offered a beta and testers get each next beta, then the stable release. Pre-releases leave
+the Homebrew cask alone. Docker pre-release images get only their exact version tag, and Helm skips
+pre-release charts unless `--devel` or `--version` is given.
+
+**Build numbers** (`CFBundleVersion`, `sparkle:version`), which Sparkle uses to order updates, come from the
+version: `MAJOR·10⁷ + MINOR·10⁵ + PATCH·10³ + stage`, where stage is N for `beta.N`, 500+N for `rc.N` and
+999 for the release (2.0.0-beta.4 is 20000004, 2.0.0 is 20000999). They grow with the version in any
+repository; 1.x used commit counts (1.1.0 is build 35).
 
 ## One-time setup
 
@@ -115,15 +124,16 @@ The script:
 
 1. Checks the preconditions: clean tree, the tag on origin points at `HEAD`, the GitHub release exists,
    the signing identity, the notary credentials, `gh` login, and a Sparkle key that matches `SUPublicEDKey`.
-2. Builds the app with `build-app.sh`, signed with Developer ID and the hardened runtime. The build number
-   (`CFBundleVersion`, `sparkle:version`) is the commit count of `HEAD`. Override it with `--build N`, but it
-   must always increase.
+2. Builds the app with `build-app.sh`, signed with Developer ID and the hardened runtime, with the build
+   number derived from the version (see [The update feed](#the-update-feed)). Override it with `--build N`,
+   but it must always increase.
 3. Notarizes and staples the app, then zips the stapled app as the Sparkle archive.
 4. Builds the DMG with `package-dmg.sh`, then signs, notarizes, and staples it and checks it with `spctl`.
 5. Writes `appcast.xml`: a new item for this version (EdDSA signature from `sign_update`, verified with
-   `sign_update --verify`) followed by up to nine older items from the newest release that has an appcast.
-   It validates the file with `xmllint`.
-6. Uploads the assets with `gh release upload --clobber` and updates the Homebrew cask.
+   `sign_update --verify`; beta channel for pre-releases) followed by up to nine older items from the newest
+   release that has an appcast. It validates the file with `xmllint`.
+6. Uploads the assets with `gh release upload --clobber`, starts the Website workflow of `SITE_REPO`
+   (default: this repository) to publish the feed, and, for stable releases, updates the Homebrew cask.
 7. Prints a summary with the asset paths, checksums, and the feed URL.
 
 All outputs are in `macos/build/`. If a run fails, fix the cause and run the same command again. Uploads use
@@ -160,7 +170,7 @@ brew update && brew install --cask olohmann/tap/copilot-model-bridge
 ## Verifying a release
 
 ```sh
-curl -sL https://github.com/olohmann/copilot-model-bridge/releases/latest/download/appcast.xml | xmllint --format -
+curl -sL https://copilot-model-bridge.lohmann.io/appcast.xml | xmllint --format -   # after the Website run
 
 gh release download vX.Y.Z --pattern 'CopilotModelBridge-*-arm64.dmg'
 xcrun stapler validate CopilotModelBridge-X.Y.Z-arm64.dmg
@@ -175,8 +185,8 @@ To test Sparkle, install the previous version and choose **Check for Updates…*
 
 Sparkle does not downgrade. To fix a bad app release, ship a new version with a higher build number. Never
 reuse a version or build number. To pull a release before users update, delete its macOS assets
-(`gh release delete-asset vX.Y.Z <asset>`). The feed then breaks until the next release, so ship the fix
-soon. Revert the cask commit in `olohmann/homebrew-tap` too.
+(`gh release delete-asset vX.Y.Z <asset>`, including `appcast.xml`) and rerun the Website workflow: the feed
+falls back to the previous release's appcast. Revert the cask commit in `olohmann/homebrew-tap` too.
 
 ## Notes
 

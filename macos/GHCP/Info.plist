@@ -33,7 +33,7 @@
 	<key>SUEnableInstallerLauncherService</key>
 	<false/>
 	<key>SUFeedURL</key>
-	<string>https://github.com/olohmann/copilot-model-bridge/releases/latest/download/appcast.xml</string>
+	<string>https://copilot-model-bridge.lohmann.io/appcast.xml</string>
 	<key>SUPublicEDKey</key>
 	<string>4lOZqcAvOC2x/8EjChwRaPGq8Zhoe59NGpy1knhUsU4=</string>
 	<key>SUScheduledCheckInterval</key>

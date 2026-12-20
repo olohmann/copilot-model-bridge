@@ -24,7 +24,7 @@ final class UpdaterService: NSObject {
     func start(enabled: Bool = UpdaterService.shouldStart) {
         guard enabled, controller == nil else { return }
         let controller = SPUStandardUpdaterController(
-            startingUpdater: false, updaterDelegate: nil, userDriverDelegate: self)
+            startingUpdater: false, updaterDelegate: self, userDriverDelegate: self)
         self.controller = controller
         controller.startUpdater()
         isAvailable = true
@@ -52,6 +52,25 @@ final class UpdaterService: NSObject {
         }
     }
 
+    /// "Include beta versions": defaults to on in beta builds, off in stable ones.
+    var includesBetaUpdates: Bool {
+        get {
+            access(keyPath: \.includesBetaUpdates)
+            return Self.includesBetas()
+        }
+        set {
+            withMutation(keyPath: \.includesBetaUpdates) {
+                UserDefaults.standard.set(newValue, forKey: UpdateChannels.includeBetasKey)
+            }
+        }
+    }
+
+    nonisolated static func includesBetas() -> Bool {
+        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
+        let choice = UserDefaults.standard.object(forKey: UpdateChannels.includeBetasKey) as? Bool
+        return UpdateChannels.includesBetas(appVersion: version, userChoice: choice)
+    }
+
     func checkForUpdates() {
         controller?.checkForUpdates(nil)
     }
@@ -60,6 +79,13 @@ final class UpdaterService: NSObject {
         guard let updater = controller?.updater else { return }
         canCheckForUpdates = updater.canCheckForUpdates
         lastUpdateCheckDate = updater.lastUpdateCheckDate
+    }
+}
+
+extension UpdaterService: SPUUpdaterDelegate {
+    /// Beta items in the feed are offered only to users who include betas.
+    nonisolated func allowedChannels(for updater: SPUUpdater) -> Set<String> {
+        UpdateChannels.allowed(includeBetas: UpdaterService.includesBetas())
     }
 }
 
