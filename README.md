@@ -10,7 +10,7 @@ A small, stateless Go server that turns GitHub Copilot's model API into drop-in
 `/v1/chat/completions`, `/v1/responses`, `/v1/messages` and Ollama `/api/chat` endpoints, with
 streaming, tool calling, vision, reasoning, structured output, and file attachments.
 
-> **2.0 beta:** [v2.0.0-beta.4](https://github.com/olohmann/copilot-model-bridge/releases/tag/v2.0.0-beta.4)
+> **2.0 beta:** [v2.0.0-beta.5](https://github.com/olohmann/copilot-model-bridge/releases/tag/v2.0.0-beta.5)
 > is a pre-release. 2.0 calls Copilot's model API over HTTPS directly, without the Copilot SDK or
 > CLI. It uses Copilot service endpoints that are not a documented public API: they can change
 > without notice, and GitHub may treat unusual automated use as abuse.
@@ -74,7 +74,7 @@ OpenAI SDK · Raycast · LangChain · curl     Codex     Claude Code     Ollama 
 docker run --rm -p 8080:8080 \
   -e GITHUB_TOKEN=gho_your_github_token \
   -e API_KEY=my-secret \
-  ghcr.io/olohmann/copilot-model-bridge:2.0.0-beta.4
+  ghcr.io/olohmann/copilot-model-bridge:2.0.0-beta.5
 ```
 
 Pre-releases have no `latest` tag; 1.x images stay at `ghcr.io/olohmann/ghcp-sdk-oai-wrapper`.
@@ -421,8 +421,8 @@ curl -s localhost:8080/v1/models?all=true -H "Authorization: Bearer my-secret" \
   </picture>
 </p>
 
-**2.0 beta:** download `CopilotModelBridge-2.0.0-beta.4-arm64.dmg` from the
-[v2.0.0-beta.4 pre-release](https://github.com/olohmann/copilot-model-bridge/releases/tag/v2.0.0-beta.4) and replace the installed app; you also need the
+**2.0 beta:** download `CopilotModelBridge-2.0.0-beta.5-arm64.dmg` from the
+[v2.0.0-beta.5 pre-release](https://github.com/olohmann/copilot-model-bridge/releases/tag/v2.0.0-beta.5) and replace the installed app; you also need the
 GitHub CLI (`brew install gh`). Beta builds update themselves to the next beta and to 2.0.0
 (**Settings → Updates → Include beta versions**); Homebrew and 1.x installs move to 2.0.0 when it ships.
 
@@ -503,7 +503,7 @@ VERSION=1.2.3 make docker-build
 ```bash
 helm install copilot-proxy \
   oci://ghcr.io/olohmann/copilot-model-bridge/charts/copilot-model-bridge \
-  --version 2.0.0-beta.4 \
+  --version 2.0.0-beta.5 \
   --set secrets.githubToken=gho_... \
   --set secrets.apiKey=my-secret
 ```
@@ -514,7 +514,7 @@ Use an externally managed secret with the keys `GITHUB_TOKEN` and, optionally, `
 kubectl create secret generic copilot-proxy-secret \
   --from-literal=GITHUB_TOKEN=gho_... --from-literal=API_KEY=my-secret
 helm install copilot-proxy oci://ghcr.io/olohmann/copilot-model-bridge/charts/copilot-model-bridge \
-  --version 2.0.0-beta.4 --set secrets.existingSecret=copilot-proxy-secret
+  --version 2.0.0-beta.5 --set secrets.existingSecret=copilot-proxy-secret
 ```
 
 | Value | Default | Description |
@@ -594,9 +594,9 @@ as one streaming HTTP request; buffered responses are assembled from the stream.
 cosign verify \
   --certificate-identity-regexp "https://github.com/olohmann/copilot-model-bridge/" \
   --certificate-oidc-issuer "https://token.actions.githubusercontent.com" \
-  ghcr.io/olohmann/copilot-model-bridge:2.0.0-beta.4
+  ghcr.io/olohmann/copilot-model-bridge:2.0.0-beta.5
 
-gh attestation verify oci://ghcr.io/olohmann/copilot-model-bridge:2.0.0-beta.4 --owner olohmann
+gh attestation verify oci://ghcr.io/olohmann/copilot-model-bridge:2.0.0-beta.5 --owner olohmann
 ```
 
 ## 🔀 Moving from ghcp-sdk-oai-wrapper
@@ -687,7 +687,7 @@ charts/                  Helm chart
     `macos/scripts/release.sh 1.2.3` to attach the DMG, the Sparkle update, and `appcast.xml`,
     publish the update feed on the website, and update the Homebrew cask. See
     [docs/macos-release.md](docs/macos-release.md).
-- **Pre-releases** use a tag with a suffix, such as `v2.0.0-beta.4`. They are published as
+- **Pre-releases** use a tag with a suffix, such as `v2.0.0-beta.5`. They are published as
   GitHub pre-releases and never become the latest release. Docker gets only the exact version
   tag (plus `sha-<commit>`), and the Mac app appears only on the update feed's beta channel, with
   no cask update. Stable users are never offered them.
