@@ -346,7 +346,8 @@ if command -v gh >/dev/null && gh auth status >/dev/null 2>&1; then
             }
             previous_items="$(awk -v skip="<sparkle:shortVersionString>$version</sparkle:shortVersionString>" '
                 /<item>/ { buf = ""; inside = 1 }
-                inside { buf = buf $0 "\n" }
+                # Keep each item up to its closing tag; anything after it is not part of the item.
+                inside { line = $0; if ((e = index(line, "</item>")) > 0) line = substr(line, 1, e + 6); buf = buf line "\n" }
                 /<\/item>/ && inside { inside = 0; if (index(buf, skip) == 0 && n < 9) { printf "%s", buf; n++ } }
             ' "$previous_dir/appcast.xml")"
             log "Carried over $(grep -c '<item>' <<<"$previous_items" || true) item(s) from $release_tag"
@@ -380,7 +381,7 @@ channel_element=""
             <enclosure url="$download_base/$(basename "$zip")" length="$zip_length" type="application/octet-stream" sparkle:edSignature="$signature"/>
         </item>
 EOF
-    [[ -n "$previous_items" ]] && printf '%s' "$previous_items"
+    [[ -n "$previous_items" ]] && printf '%s\n' "$previous_items"
     cat <<EOF
     </channel>
 </rss>
