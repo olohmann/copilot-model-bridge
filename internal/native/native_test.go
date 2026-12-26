@@ -1,6 +1,7 @@
 package native
 
 import (
+	"context"
 	"encoding/json"
 	"io"
 	"log/slog"
@@ -128,6 +129,50 @@ func TestRelay_KeepAliveTruncationAndTimeout(t *testing.T) {
 		!strings.HasSuffix(out, "event: error\ndata: {\"error\":{\"message\":\"completion timed out\",\"type\":\"timeout_error\"},\"type\":\"error\"}\n\n") ||
 		record.Outcome != observe.OutcomeTimeout {
 		t.Fatalf("timed out stream:\n%s\nrecord %+v", out, record)
+	}
+}
+
+// slowWriter delivers the first event only after the request timed out.
+type slowWriter struct {
+	*httptest.ResponseRecorder
+	ctx context.Context
+}
+
+func (w *slowWriter) Write(b []byte) (int, error) {
+	<-w.ctx.Done()
+	time.Sleep(time.Millisecond) // lets the reader report its failure
+	return w.ResponseRecorder.Write(b)
+}
+
+type timedOutClient struct {
+	Client
+	w *slowWriter
+}
+
+func (c timedOutClient) Forward(ctx context.Context, _ string, _ []byte, _ bool, _ http.Header, _ string) (*http.Response, error) {
+	c.w.ctx = ctx
+	body := io.MultiReader(strings.NewReader("data: {\"type\":\"message_start\"}\n\n"), readerFunc(func([]byte) (int, error) {
+		<-ctx.Done()
+		return 0, ctx.Err()
+	}))
+	return &http.Response{StatusCode: http.StatusOK, Header: http.Header{}, Body: io.NopCloser(body)}, nil
+}
+
+type readerFunc func([]byte) (int, error)
+
+func (f readerFunc) Read(p []byte) (int, error) { return f(p) }
+
+// The timeout also fails the upstream read; whichever is seen first, the
+// client must get a timeout.
+func TestRelay_TimeoutIsNotReportedAsTruncation(t *testing.T) {
+	client := copilottest.NewServer(t, models, nil).Client(t)
+	for range 20 {
+		w := &slowWriter{ResponseRecorder: httptest.NewRecorder()}
+		r := httptest.NewRequest(http.MethodPost, "/v1/messages", strings.NewReader(`{"model":"claude-x-5.5","stream":true}`))
+		Messages(timedOutClient{client, w}, logger(), Options{Timeout: time.Millisecond})(w, r)
+		if out := w.Body.String(); !strings.Contains(out, "completion timed out") {
+			t.Fatalf("stream:\n%s", out)
+		}
 	}
 }
 

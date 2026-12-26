@@ -319,16 +319,21 @@ func relayStream(ctx context.Context, w http.ResponseWriter, upstream io.ReadClo
 	}
 	firstOutput := true
 	seen := map[int]bool{}
+	// cancelled ends a stream whose context is done: timed out, or the client
+	// is gone.
+	cancelled := func() string {
+		// Closing the upstream body unblocks the reader.
+		upstream.Close()
+		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+			tracker.Error("completion_timeout", "completion timed out")
+			write(streamError(a, failure{http.StatusGatewayTimeout, "timeout_error", "completion timed out"}))
+		}
+		return "error"
+	}
 	for {
 		select {
 		case <-ctx.Done():
-			// Closing the upstream body unblocks the reader.
-			upstream.Close()
-			if errors.Is(ctx.Err(), context.DeadlineExceeded) {
-				tracker.Error("completion_timeout", "completion timed out")
-				write(streamError(a, failure{http.StatusGatewayTimeout, "timeout_error", "completion timed out"}))
-			}
-			return "error"
+			return cancelled()
 		case <-tick:
 			if time.Since(lastWrite) >= keepAlive && !write(keepAliveEvent(a)) {
 				upstream.Close()
@@ -336,6 +341,11 @@ func relayStream(ctx context.Context, w http.ResponseWriter, upstream io.ReadClo
 			}
 		case ev := <-events:
 			if ev.err != nil {
+				// A done context also fails the upstream read, and select may
+				// see that first.
+				if ctx.Err() != nil {
+					return cancelled()
+				}
 				const msg = "Copilot stream ended before the response finished"
 				if !errors.Is(ev.err, io.EOF) {
 					logger.Warn("Copilot stream failed", "api", a.name, "error", ev.err)
