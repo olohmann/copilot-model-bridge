@@ -6,13 +6,18 @@
 2. Test the health endpoint:
   curl http://localhost:{{ .Values.service.port }}/healthz
 
-3. Make a chat completion request:
+3. Make a chat completion request with the default model:
   curl http://localhost:{{ .Values.service.port }}/v1/chat/completions \
     -H "Content-Type: application/json" \
     {{- if .Values.secrets.apiKey }}
     -H "Authorization: Bearer <your-api-key>" \
     {{- end }}
-    -d '{"model":"gpt-5.4","messages":[{"role":"user","content":"Hello!"}]}'
+    -d '{"messages":[{"role":"user","content":"Hello!"}]}'
+{{- if not (or .Values.secrets.apiKey .Values.secrets.existingSecret) }}
+
+WARNING: No API key is set, so everyone who can reach the service can use your
+Copilot account. Set secrets.apiKey to require one.
+{{- end }}
 
 {{- if and .Values.metrics.enabled .Values.metrics.serviceMonitor.enabled }}
 
