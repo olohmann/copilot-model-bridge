@@ -36,17 +36,10 @@ func TestSanitizeModel_KnownModels(t *testing.T) {
 	}
 }
 
-func TestSanitizeModel_PrefixFallbackWithoutCatalog(t *testing.T) {
+func TestSanitizeModel_OtherWithoutCatalog(t *testing.T) {
 	resetKnownModels(t)
-	for in, want := range map[string]string{
-		"claude-sonnet-5.5": "claude-sonnet-5.5",
-		"gpt-6-sol":         "gpt-6-sol",
-		"grok-4.7":          "other",
-		"no-such-model":     "other",
-	} {
-		if got := sanitizeModel(in); got != want {
-			t.Errorf("sanitizeModel(%q) = %q, want %q", in, got, want)
-		}
+	if got := sanitizeModel("gpt-made-up"); got != "other" {
+		t.Errorf("sanitizeModel without a catalog = %q, want other", got)
 	}
 }
 

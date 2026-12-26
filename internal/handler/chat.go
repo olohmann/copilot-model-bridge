@@ -51,6 +51,11 @@ func ChatCompletions(client chatClient, logger *slog.Logger, opts Options) http.
 
 		data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxRequestBodySize))
 		if err != nil {
+			var tooLarge *http.MaxBytesError
+			if errors.As(err, &tooLarge) {
+				oai.WriteError(w, http.StatusRequestEntityTooLarge, "request body too large", "invalid_request_error")
+				return
+			}
 			oai.WriteError(w, http.StatusBadRequest, "invalid request body: "+err.Error(), "invalid_request_error")
 			return
 		}

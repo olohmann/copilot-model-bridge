@@ -69,19 +69,28 @@ func TestDefaultModel_Precedence(t *testing.T) {
 }
 
 func TestListenAddr(t *testing.T) {
-	t.Setenv("HOST", "")
 	t.Setenv("PORT", "9090")
-	cfg := config.Load()
-	if got := cfg.ListenAddr(); got != ":9090" {
-		t.Errorf("default listen addr = %q, want :9090 (all interfaces)", got)
-	}
-	t.Setenv("HOST", "127.0.0.1")
-	if got := config.Load().ListenAddr(); got != "127.0.0.1:9090" {
-		t.Errorf("HOST listen addr = %q", got)
-	}
-	cfg.ApplyFlags("::1", "", "")
-	if got := cfg.ListenAddr(); got != "[::1]:9090" {
-		t.Errorf("--host listen addr = %q", got)
+	for _, c := range []struct {
+		host, key, flag, want string
+		exposed               bool
+	}{
+		{want: "127.0.0.1:9090"},
+		{key: "k", want: ":9090"},
+		{host: "*", want: ":9090", exposed: true},
+		{host: "*", key: "k", want: ":9090"},
+		{host: "0.0.0.0", want: "0.0.0.0:9090", exposed: true},
+		{host: "127.0.0.1", key: "k", want: "127.0.0.1:9090"},
+		{host: "localhost", want: "localhost:9090"},
+		{host: "*", flag: "::1", want: "[::1]:9090"},
+		{flag: "*", want: ":9090", exposed: true},
+	} {
+		t.Setenv("HOST", c.host)
+		t.Setenv("API_KEY", c.key)
+		cfg := config.Load()
+		cfg.ApplyFlags(c.flag, "", "")
+		if got := cfg.ListenAddr(); got != c.want || cfg.Exposed() != c.exposed {
+			t.Errorf("%+v: listen addr = %q, exposed = %v", c, got, cfg.Exposed())
+		}
 	}
 }
 

@@ -119,7 +119,7 @@ const (
 )
 
 // knownModels holds the model IDs reported by the Copilot catalog. Until a
-// catalog has been loaded, model labels fall back to a prefix allowlist.
+// catalog has been loaded, every model is labelled "other".
 var knownModels atomic.Pointer[map[string]struct{}]
 
 // SetKnownModels replaces the set of model IDs used as metric labels and
@@ -161,16 +161,6 @@ func sanitizeModel(model string) string {
 	}
 	if known := knownModels.Load(); known != nil {
 		if _, ok := (*known)[model]; ok {
-			return model
-		}
-		return otherModel
-	}
-	// No catalog loaded yet (e.g. listing failed at startup).
-	for _, prefix := range []string{
-		"gpt-", "claude-", "o1-", "o3-", "o4-",
-		"copilot-", "gemini-",
-	} {
-		if strings.HasPrefix(model, prefix) {
 			return model
 		}
 	}
@@ -235,6 +225,16 @@ func normalizePath(path string) string {
 	return "/other"
 }
 
+// normalizeMethod groups non-standard methods, which clients can make up.
+func normalizeMethod(method string) string {
+	switch method {
+	case http.MethodGet, http.MethodHead, http.MethodPost, http.MethodPut, http.MethodPatch,
+		http.MethodDelete, http.MethodConnect, http.MethodOptions, http.MethodTrace:
+		return method
+	}
+	return "OTHER"
+}
+
 // Middleware returns HTTP middleware that records request metrics.
 func Middleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -244,7 +244,7 @@ func Middleware(next http.Handler) http.Handler {
 		}
 
 		start := time.Now()
-		path := normalizePath(r.URL.Path)
+		method, path := normalizeMethod(r.Method), normalizePath(r.URL.Path)
 
 		HTTPRequestsInFlight.Inc()
 		defer HTTPRequestsInFlight.Dec()
@@ -253,7 +253,7 @@ func Middleware(next http.Handler) http.Handler {
 		next.ServeHTTP(rw, r)
 
 		duration := time.Since(start)
-		HTTPRequestsTotal.WithLabelValues(r.Method, path, strconv.Itoa(rw.statusCode)).Inc()
-		HTTPRequestDuration.WithLabelValues(r.Method, path).Observe(duration.Seconds())
+		HTTPRequestsTotal.WithLabelValues(method, path, strconv.Itoa(rw.statusCode)).Inc()
+		HTTPRequestDuration.WithLabelValues(method, path).Observe(duration.Seconds())
 	})
 }

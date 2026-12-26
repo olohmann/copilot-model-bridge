@@ -40,6 +40,10 @@ const (
 	subscriberBuffer = 256
 	maxErrorMessage  = 500
 	maxToolNames     = 32
+	maxLabel         = 128 // bytes of a model, effort or tool name
+	maxClients       = 100
+	maxModels        = 200
+	otherLabel       = "other" // groups clients and models beyond the limits
 )
 
 // Usage holds model token usage and cost reported by Copilot. InputTokens is
@@ -300,12 +304,20 @@ func (r *Recorder) finish(rec Record) {
 	if failed {
 		r.errors++
 	}
-	r.clients[rec.Client]++
+	client := rec.Client
+	if _, ok := r.clients[client]; !ok && len(r.clients) >= maxClients {
+		client = otherLabel
+	}
+	r.clients[client]++
 	model := rec.Model
 	if model == "" {
 		model = "unknown"
 	}
 	agg := r.models[model]
+	if agg == nil && len(r.models) >= maxModels {
+		model = otherLabel
+		agg = r.models[model]
+	}
 	if agg == nil {
 		agg = &modelAgg{stats: ModelStats{Model: model}}
 		r.models[model] = agg
@@ -384,10 +396,18 @@ func (t *Tracker) update(fn func(r *Record) bool) {
 	}
 }
 
+// clip shortens s to n bytes. The result never shares a longer s's memory.
+func clip(s string, n int) string {
+	if len(s) <= n {
+		return s
+	}
+	return strings.ToValidUTF8(s[:n], "") + "…"
+}
+
 // SetRequest records the decoded request parameters.
 func (t *Tracker) SetRequest(model string, stream bool, reasoningEffort string) {
 	t.update(func(r *Record) bool {
-		r.Model, r.Stream, r.ReasoningEffort = model, stream, reasoningEffort
+		r.Model, r.Stream, r.ReasoningEffort = clip(model, maxLabel), stream, clip(reasoningEffort, maxLabel)
 		return true
 	})
 }
@@ -397,7 +417,7 @@ func (t *Tracker) SetAttachments(n int) {
 	t.update(func(r *Record) bool { r.Attachments = n; return false })
 }
 
-// MarkToolResume marks the request as continuing a parked tool session.
+// MarkToolResume marks the request as delivering tool results to the model.
 func (t *Tracker) MarkToolResume() {
 	t.update(func(r *Record) bool { r.ToolResume = true; return true })
 }
@@ -420,7 +440,7 @@ func (t *Tracker) ToolCall(name string) {
 		if len(r.ToolCalls) >= maxToolNames {
 			return false
 		}
-		r.ToolCalls = append(r.ToolCalls, name)
+		r.ToolCalls = append(r.ToolCalls, clip(name, maxLabel))
 		return true
 	})
 }
@@ -446,10 +466,7 @@ func (t *Tracker) Error(errType, message string) {
 			errType = "error"
 		}
 		r.ErrorType = errType
-		if len(message) > maxErrorMessage {
-			message = message[:maxErrorMessage] + "…"
-		}
-		r.ErrorMessage = message
+		r.ErrorMessage = clip(message, maxErrorMessage)
 		return true
 	})
 }

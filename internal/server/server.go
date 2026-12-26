@@ -83,9 +83,13 @@ func Mux(client *copilot.Client, cfg *config.Config, version string, logger *slo
 
 // Handler is the complete public server: metrics first (all requests), then
 // activity tracking (so rejected requests are visible too), then auth (skips
-// the public paths), then the routes.
+// the public paths), then the routes. Without an API key, requests from other
+// websites are rejected instead.
 func Handler(client *copilot.Client, cfg *config.Config, version string, recorder *observe.Recorder, logger *slog.Logger) http.Handler {
 	track := observe.Middleware(recorder, TrackedPaths)
 	auth := middleware.Auth(cfg.APIKey, PublicPaths...)
+	if cfg.APIKey == "" {
+		auth = middleware.LocalOrigins(cfg.AllowedOrigins)
+	}
 	return metrics.Middleware(track(auth(Mux(client, cfg, version, logger))))
 }

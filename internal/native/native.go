@@ -6,7 +6,6 @@
 package native
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -122,7 +121,7 @@ func CountTokens(client Client, logger *slog.Logger) http.HandlerFunc {
 			return
 		}
 		if resp.StatusCode != http.StatusOK {
-			relayError(w, a, resp.StatusCode, data, logger, model)
+			relayError(w, a, resp, data, logger, model)
 			return
 		}
 		w.Header().Set("Content-Type", "application/json")
@@ -169,7 +168,7 @@ func relay(client Client, logger *slog.Logger, opts Options, a api) http.Handler
 		if resp.StatusCode != http.StatusOK {
 			metrics.RecordCompletion(model, stream, "error", time.Since(start))
 			data, _ := io.ReadAll(io.LimitReader(resp.Body, maxErrorBodySize))
-			relayError(w, a, resp.StatusCode, data, logger, model)
+			relayError(w, a, resp, data, logger, model)
 			return
 		}
 
@@ -562,8 +561,8 @@ func writeError(w http.ResponseWriter, a api, f failure) {
 
 // relayError passes on an error response from Copilot. Messages clients get
 // it in Anthropic's shape, which Copilot does not always use.
-func relayError(w http.ResponseWriter, a api, status int, data []byte, logger *slog.Logger, model string) {
-	logger.Error("completion failed", "api", a.name, "model", model, "status", status, "error", string(bytes.TrimSpace(data)))
+func relayError(w http.ResponseWriter, a api, resp *http.Response, data []byte, logger *slog.Logger, model string) {
+	status := resp.StatusCode
 	var env struct {
 		Type  string `json:"type"`
 		Error *struct {
@@ -572,17 +571,23 @@ func relayError(w http.ResponseWriter, a api, status int, data []byte, logger *s
 		} `json:"error"`
 	}
 	valid := json.Unmarshal(data, &env) == nil
-	if valid && (!a.anthropic || env.Type == "error" && env.Error != nil) {
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(status)
-		_, _ = w.Write(data)
-		return
-	}
 	message := http.StatusText(status)
 	if env.Error != nil && env.Error.Message != "" {
 		message = env.Error.Message
 	} else if text := strings.TrimSpace(string(data)); !valid && text != "" && len(text) < 500 {
 		message = text
+	}
+	// copilot.Error bounds the logged message.
+	logger.Error("completion failed", "api", a.name, "model", model, "status", status,
+		"error", &copilot.Error{Status: status, Message: message})
+	if v := resp.Header.Get("Retry-After"); v != "" {
+		w.Header().Set("Retry-After", v)
+	}
+	if valid && (!a.anthropic || env.Type == "error" && env.Error != nil) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(status)
+		_, _ = w.Write(data)
+		return
 	}
 	writeError(w, a, failure{status, anthropicType(status), message})
 }

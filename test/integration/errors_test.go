@@ -97,10 +97,14 @@ func TestErrors_UpstreamStatusPerAPI(t *testing.T) {
 				e := newEnv(t)
 				message := fmt.Sprintf("upstream refused with %d", status)
 				e.upstream(c.upstream, func(w http.ResponseWriter, r *http.Request) {
+					w.Header().Set("Retry-After", "7")
 					copilottest.Error(w, status, "upstream_code", message)
 				})
 				resp := e.post(c.path, c.body)
 				body := readAll(t, resp)
+				if got := resp.Header.Get("Retry-After"); got != "7" {
+					t.Errorf("Retry-After = %q, want 7", got)
+				}
 				if resp.StatusCode != status {
 					t.Fatalf("status %d, want %d: %s", resp.StatusCode, status, body)
 				}

@@ -4,7 +4,7 @@
     "title": "Copilot Model Bridge",
     "version": "__VERSION__",
     "summary": "OpenAI-, Anthropic- and Ollama-compatible APIs for GitHub Copilot models.",
-    "description": "One server offers the OpenAI Chat Completions and Responses APIs and the Anthropic Messages API under `/v1`, and the Ollama API under `/api`, both backed by the models of the signed-in GitHub Copilot account.\n\nWhen the server runs with `API_KEY`, every operation except the public ones (health, metrics, documentation, `/` and `/api/version`) needs the key as `Authorization: Bearer <key>` or `x-api-key: <key>`.\n\nThe model catalog changes as GitHub adds and retires models: list it with `GET /v1/models?all=true` or browse `/models`.",
+    "description": "One server offers the OpenAI Chat Completions and Responses APIs and the Anthropic Messages API under `/v1`, and the Ollama API under `/api`, both backed by the models of the signed-in GitHub Copilot account.\n\nWhen the server runs with `API_KEY`, every operation except the public ones (health, metrics, documentation, `/` and `/api/version`) needs the key as `Authorization: Bearer <key>` or `x-api-key: <key>`.\n\nWithout `API_KEY`, requests with an `Origin` header from another website are rejected with 403, unless the origin is listed in `ALLOWED_ORIGINS`.\n\nThe model catalog changes as GitHub adds and retires models: list it with `GET /v1/models?all=true` or browse `/models`.",
     "license": {
       "name": "MIT",
       "identifier": "MIT"
@@ -108,8 +108,18 @@
               }
             }
           },
+          "413": {
+            "description": "The request body exceeds 50 MB.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OpenAIError"
+                }
+              }
+            }
+          },
           "429": {
-            "description": "Copilot rate limit or quota exceeded.",
+            "description": "Copilot rate limit or quota exceeded; `Retry-After` is passed on when Copilot sends it.",
             "content": {
               "application/json": {
                 "schema": {
@@ -331,6 +341,16 @@
               }
             }
           },
+          "413": {
+            "description": "The request body exceeds 50 MB.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OllamaError"
+                }
+              }
+            }
+          },
           "502": {
             "description": "Copilot failed.",
             "content": {
@@ -411,6 +431,16 @@
           },
           "404": {
             "description": "Unknown model.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OllamaError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The request body exceeds 50 MB.",
             "content": {
               "application/json": {
                 "schema": {
@@ -828,8 +858,18 @@
               }
             }
           },
+          "413": {
+            "description": "The request body exceeds 50 MB.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OpenAIError"
+                }
+              }
+            }
+          },
           "429": {
-            "description": "Copilot rate limit or quota exceeded.",
+            "description": "Copilot rate limit or quota exceeded; `Retry-After` is passed on when Copilot sends it.",
             "content": {
               "application/json": {
                 "schema": {
@@ -985,8 +1025,18 @@
               }
             }
           },
+          "413": {
+            "description": "The request body exceeds 50 MB.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnthropicError"
+                }
+              }
+            }
+          },
           "429": {
-            "description": "Copilot rate limit or quota exceeded.",
+            "description": "Copilot rate limit or quota exceeded; `Retry-After` is passed on when Copilot sends it.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1089,6 +1139,16 @@
           },
           "401": {
             "description": "Missing or wrong API key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnthropicError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The request body exceeds 50 MB.",
             "content": {
               "application/json": {
                 "schema": {

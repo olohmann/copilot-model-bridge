@@ -83,7 +83,7 @@ permission. Classic `ghp_` tokens are not accepted by Copilot.
 
 ### From source
 
-Requires **Go 1.26.11+**. Without `GITHUB_TOKEN`, the server uses the token of the
+Requires **Go 1.27.5+**. Without `GITHUB_TOKEN`, the server uses the token of the
 [GitHub CLI](https://cli.github.com/) (`gh auth login` once; the server runs `gh auth token`).
 It finds `gh` through `GH_PATH`, `PATH`, or the Homebrew locations. Without a token the server
 still starts: requests return **401** until you sign in, and no restart is needed afterwards.
@@ -124,10 +124,11 @@ call `GET /v1/models`. Ollama clients use the same server: `OLLAMA_HOST=http://l
 
 | Variable | Flag | Default | Description |
 |---|---|---|---|
-| `HOST` | `--host` | *(all interfaces)* | Listen address, e.g. `127.0.0.1` for local clients only |
+| `HOST` | `--host` | `127.0.0.1`; all interfaces with `API_KEY` | Listen address; `*` for all interfaces (set in the Docker image). Without `API_KEY`, anyone who can reach the server can use your Copilot account |
 | `PORT` | `--port` | `8080` | HTTP listen port |
 | `DEFAULT_MODEL` | `--default-model` | `claude-haiku-5.5` | Model used when a request omits `model` |
 | `API_KEY` | | *(empty)* | Bearer token required from clients; auth is disabled when empty |
+| `ALLOWED_ORIGINS` | | *(empty)* | Comma-separated [web origins](#browser-requests) that may call the server when `API_KEY` is empty |
 | `GITHUB_TOKEN` | | *(empty)* | GitHub token for Copilot; when empty, `gh auth token` is used |
 | `GH_PATH` | | *(auto)* | Path to the GitHub CLI; defaults to `gh` on `PATH`, then the Homebrew locations |
 | `LOG_LEVEL` | | `info` | `debug`, `info`, `warn`, or `error` |
@@ -145,6 +146,18 @@ Flags override environment variables. Every API is always served; the `MODE` var
 
 If the listen address is already in use, the server exits with status `3` before it contacts
 Copilot.
+
+### Browser requests
+
+Any website can make its visitor's browser send requests to `localhost`. Without `API_KEY`, the
+server therefore answers requests that carry an `Origin` header with **403**, unless the origin is
+on this machine (`localhost`, `127.0.0.1`, `[::1]`) or listed in `ALLOWED_ORIGINS`, such as
+`ALLOWED_ORIGINS=https://chat.example.com`. Command-line tools and SDKs send no `Origin` and are not
+affected. The setting adds no CORS headers.
+
+Browsers send no `Origin` with same-origin `GET` requests, so a page that uses DNS rebinding can
+still read the model list, but not send prompts. Set `API_KEY` to protect `/v1/models` and
+`/api/tags` as well; the `/models` page is always public.
 
 ## 📖 API guide
 
@@ -289,8 +302,9 @@ Ollama-based apps work unchanged:
 - Each chat request has a total budget, five minutes by default (`COMPLETION_TIMEOUT`), on both
   APIs.
 - Copilot errors are returned explicitly; they are never reported as empty "successful" answers.
-- Errors before streaming starts keep Copilot's HTTP status, error type and code. Network
-  failures and truncated responses return **502**; a timeout returns **504**.
+- Errors before streaming starts keep Copilot's HTTP status, error type, code and `Retry-After`
+  header. Network failures and truncated responses return **502**; a timeout returns **504**.
+- Request bodies over 50 MB return **413**.
 - After SSE has started, failures are sent as an OpenAI `error` event followed by `[DONE]`,
   without a `finish_reason`.
 - On the Ollama API, failures before any output use the HTTP status; after streaming has started,
@@ -475,11 +489,13 @@ the catalog confirms them. Raycast watches the file and reloads it automatically
 ### 🐳 Docker
 
 `ghcr.io/olohmann/copilot-model-bridge` is a multi-arch image (`linux/amd64`, `linux/arm64`)
-built on **distroless** `gcr.io/distroless/cc-debian13`.
+built on **distroless** `gcr.io/distroless/static-debian13`.
 
 - It contains no shell, package manager, Node.js, or npm.
 - It includes only the server binary, so set `GITHUB_TOKEN`.
 - It runs as uid/gid `1000`.
+- It sets `HOST=*` to accept connections from outside the container. Set `API_KEY` unless you
+  publish the port on this machine only (`-p 127.0.0.1:8080:8080`).
 - Its `HEALTHCHECK` uses `/server --healthcheck`.
 
 > Configure containers through environment variables (`PORT`, `API_KEY`, …), not CLI flags.

@@ -13,6 +13,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"slices"
 	"strings"
 	"sync"
@@ -140,7 +141,7 @@ func (c *Client) Start(ctx context.Context) error {
 		c.logger.Info("Copilot API endpoint", "api", c.apiBase())
 	}
 	if _, err := c.ListModels(ctx); err != nil {
-		c.logger.Warn("model catalog unavailable at startup; metrics use prefix-based model labels", "error", err)
+		c.logger.Warn("model catalog unavailable at startup; metrics label every model as other until it loads", "error", err)
 	}
 	return nil
 }
@@ -163,13 +164,30 @@ func (c *Client) apiBase() string {
 	return c.apiURL
 }
 
-func (c *Client) setAPIBase(url string) {
-	if c.fixedAPIURL || url == "" {
+// setAPIBase uses the API endpoint GitHub reports for the account. Requests
+// carry the GitHub token, so only Copilot's own hosts are accepted.
+func (c *Client) setAPIBase(endpoint string) {
+	if c.fixedAPIURL || endpoint == "" {
+		return
+	}
+	if !copilotURL(endpoint) {
+		c.logger.Warn("ignoring an unexpected Copilot API endpoint", "endpoint", endpoint, "api", c.apiBase())
 		return
 	}
 	c.mu.Lock()
-	c.apiURL = strings.TrimRight(url, "/")
+	c.apiURL = strings.TrimRight(endpoint, "/")
 	c.mu.Unlock()
+}
+
+// copilotURL reports whether endpoint is an HTTPS URL on githubcopilot.com or
+// a subdomain.
+func copilotURL(endpoint string) bool {
+	u, err := url.Parse(endpoint)
+	if err != nil || u.Scheme != "https" || u.User != nil {
+		return false
+	}
+	host := strings.ToLower(u.Hostname())
+	return host == "githubcopilot.com" || strings.HasSuffix(host, ".githubcopilot.com")
 }
 
 // do sends an authenticated request to the Copilot API. initiator, when set,
@@ -518,13 +536,23 @@ type Error struct {
 	Type    string
 	Code    string
 	Message string
+	// RetryAfter is Copilot's Retry-After header, for clients to back off.
+	RetryAfter string
 }
 
+// maxLoggedMessage bounds the message in Error's text, which is logged: an
+// upstream message may quote the request.
+const maxLoggedMessage = 300
+
 func (e *Error) Error() string {
-	if e.Code != "" {
-		return fmt.Sprintf("copilot: %s (%s, HTTP %d)", e.Message, e.Code, e.Status)
+	message := e.Message
+	if len(message) > maxLoggedMessage {
+		message = strings.ToValidUTF8(message[:maxLoggedMessage], "") + "…"
 	}
-	return fmt.Sprintf("copilot: %s (HTTP %d)", e.Message, e.Status)
+	if e.Code != "" {
+		return fmt.Sprintf("copilot: %s (%s, HTTP %d)", message, e.Code, e.Status)
+	}
+	return fmt.Sprintf("copilot: %s (HTTP %d)", message, e.Status)
 }
 
 // apiError is the error object of OpenAI-style error payloads.
@@ -550,6 +578,12 @@ func (a *apiError) toError(status int) *Error {
 
 // errorFromResponse reads an upstream error response.
 func errorFromResponse(resp *http.Response) *Error {
+	e := parseErrorResponse(resp)
+	e.RetryAfter = resp.Header.Get("Retry-After")
+	return e
+}
+
+func parseErrorResponse(resp *http.Response) *Error {
 	body, _ := io.ReadAll(io.LimitReader(resp.Body, maxErrorBody))
 	var payload struct {
 		Error   json.RawMessage `json:"error"`

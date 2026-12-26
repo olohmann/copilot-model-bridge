@@ -68,6 +68,9 @@ func writeFailure(ctx context.Context, w http.ResponseWriter, sse *oai.SSEWriter
 	}
 	status, detail := classify(ctx, err)
 	logger.Error("chat completion failed", "status", status, "error", err)
+	if e, ok := copilot.AsError(err); ok && e.RetryAfter != "" && sse == nil {
+		w.Header().Set("Retry-After", e.RetryAfter)
+	}
 	writeCompletionError(ctx, w, sse, status, detail, logger)
 }
 

@@ -472,6 +472,9 @@ func writeFailure(ctx context.Context, w http.ResponseWriter, s *stream, err err
 	if s != nil && s.fail(map[string]string{"error": message}) {
 		return
 	}
+	if e, ok := wrapper.AsError(err); ok && e.RetryAfter != "" {
+		w.Header().Set("Retry-After", e.RetryAfter)
+	}
 	WriteError(w, status, message)
 }
 
@@ -497,6 +500,11 @@ func recordAttachments(ctx context.Context, n int) {
 func decodeRequest(w http.ResponseWriter, r *http.Request, v any) bool {
 	r.Body = http.MaxBytesReader(w, r.Body, maxRequestBodySize)
 	if err := json.NewDecoder(r.Body).Decode(v); err != nil {
+		var tooLarge *http.MaxBytesError
+		if errors.As(err, &tooLarge) {
+			WriteError(w, http.StatusRequestEntityTooLarge, "request body too large")
+			return false
+		}
 		WriteError(w, http.StatusBadRequest, "invalid request body: "+err.Error())
 		return false
 	}

@@ -39,7 +39,7 @@ func main() {
 	}
 	if len(os.Args) > 1 && os.Args[1] == "--healthcheck" {
 		cfg := config.Load()
-		if !probeHealth(healthURL(cfg.Host, cfg.Port), 3*time.Second) {
+		if !probeHealth(healthURL(cfg.ListenHost(), cfg.Port), 3*time.Second) {
 			os.Exit(1)
 		}
 		os.Exit(0)
@@ -47,7 +47,7 @@ func main() {
 
 	// Parse CLI flags.
 	var flagHost, flagPort, flagDefaultModel string
-	flag.StringVar(&flagHost, "host", "", "HTTP listen host; empty binds all interfaces (overrides HOST env var)")
+	flag.StringVar(&flagHost, "host", "", "HTTP listen host, * for all interfaces; defaults to 127.0.0.1, or to all interfaces when API_KEY is set (overrides HOST env var)")
 	flag.StringVar(&flagPort, "port", "", "HTTP listen port (overrides PORT env var)")
 	flag.StringVar(&flagDefaultModel, "default-model", "", "Model used when a request omits one (overrides DEFAULT_MODEL env var)")
 	flag.Parse()
@@ -83,6 +83,10 @@ func main() {
 	// Bind listeners before starting the Copilot runtime so a busy port fails
 	// fast, with a dedicated exit code supervisors can surface.
 	listener := listenOrExit(cfg.ListenAddr(), logger)
+	if cfg.Exposed() {
+		logger.Warn("listening beyond this machine without an API key: anyone who can reach the server can use your Copilot account; set API_KEY",
+			"addr", listener.Addr().String())
+	}
 	var adminListener net.Listener
 	if adminEnabled {
 		adminListener = listenOrExit(cfg.AdminAddr, logger)

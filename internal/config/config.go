@@ -9,8 +9,8 @@ import (
 
 // Config holds the application configuration.
 type Config struct {
-	// Host is the interface the HTTP server binds to. Empty binds all
-	// interfaces; use 127.0.0.1 to accept only local clients.
+	// Host is the interface the HTTP server binds to; "*" binds all
+	// interfaces. When empty, see ListenHost.
 	Host string
 	// Port is the HTTP server listen port.
 	Port string
@@ -25,6 +25,9 @@ type Config struct {
 	// APIKey is the optional Bearer token for authenticating API requests.
 	// If empty, authentication is disabled.
 	APIKey string
+	// AllowedOrigins are web origins, besides loopback ones, whose pages may
+	// call the server when no APIKey is set.
+	AllowedOrigins []string
 	// LogLevel controls logging verbosity ("debug", "info", "warn", "error").
 	LogLevel string
 	// GitHubToken authenticates to Copilot. When empty, the GitHub CLI's token
@@ -66,6 +69,7 @@ func Load() *Config {
 		AdminToken:             os.Getenv("ADMIN_TOKEN"),
 		ExitWithParent:         os.Getenv("EXIT_WITH_PARENT") == "true",
 		APIKey:                 os.Getenv("API_KEY"),
+		AllowedOrigins:         envList("ALLOWED_ORIGINS"),
 		LogLevel:               strings.ToLower(envOrDefault("LOG_LEVEL", "info")),
 		GitHubToken:            os.Getenv("GITHUB_TOKEN"),
 		DefaultModel:           envOrDefault("DEFAULT_MODEL", DefaultModel),
@@ -88,9 +92,44 @@ func (c *Config) ApplyFlags(flagHost, flagPort, flagDefaultModel string) {
 	}
 }
 
+// ListenHost returns the interface the HTTP server binds to; empty means all
+// interfaces. Without a configured host, a server that requires no API key
+// accepts only local clients.
+func (c *Config) ListenHost() string {
+	switch {
+	case c.Host == "*":
+		return ""
+	case c.Host == "" && c.APIKey == "":
+		return "127.0.0.1"
+	}
+	return c.Host
+}
+
 // ListenAddr returns the host:port the HTTP server binds to.
 func (c *Config) ListenAddr() string {
-	return net.JoinHostPort(c.Host, c.Port)
+	return net.JoinHostPort(c.ListenHost(), c.Port)
+}
+
+// Exposed reports whether the server accepts other machines' requests without
+// an API key.
+func (c *Config) Exposed() bool {
+	if c.APIKey != "" {
+		return false
+	}
+	host := c.ListenHost()
+	ip := net.ParseIP(host)
+	return host != "localhost" && (ip == nil || !ip.IsLoopback())
+}
+
+// envList splits a comma-separated variable, dropping empty items.
+func envList(key string) []string {
+	var out []string
+	for v := range strings.SplitSeq(os.Getenv(key), ",") {
+		if v = strings.TrimSpace(v); v != "" {
+			out = append(out, v)
+		}
+	}
+	return out
 }
 
 func envOrDefault(key, fallback string) string {

@@ -44,6 +44,7 @@ There is no mode switch: every API is always served (`--mode`/`MODE` were remove
 - Handlers are factory functions returning `http.HandlerFunc`
 - Structured logging with `log/slog` (JSON output)
 - Configuration via env vars; CLI flags (`--host`, `--port`, `--default-model`) override env vars
+- Without `API_KEY` the server listens on 127.0.0.1 unless `HOST` is set (`*` = all interfaces, set in the Dockerfile) and rejects foreign web origins (`ALLOWED_ORIGINS`)
 - `internal/observe` records request metadata only (never prompts/responses/tool arguments); `internal/admin` is loopback-only and requires both `ADMIN_ADDR` and `ADMIN_TOKEN`
 - macOS app "Copilot Model Bridge" lives in `macos/` (SwiftUI + `GHCPCore` package, XcodeGen, Sparkle updates). The app signs in through the user's GitHub CLI (`gh`, found via the login shell and passed as `GH_PATH`); it bundles only `copilot-model-bridge`. Run `make mac-test`; the Raycast integration is opt-in and must not read/write Raycast files while disabled
 - macOS release is local, after the tag's release.yml run: `macos/scripts/release.sh X.Y.Z` (signs, notarizes, uploads DMG/zip/appcast, redeploys the website that serves the feed, updates `olohmann/homebrew-tap` for stable tags). The Sparkle feed is `https://copilot-model-bridge.lohmann.io/appcast.xml`, never a GitHub `releases/latest` URL; pre-releases (`vX.Y.Z-beta.N`) go on its beta channel. Build numbers derive from the version and must only grow. See `docs/macos-release.md`
@@ -51,4 +52,4 @@ There is no mode switch: every API is always served (`--mode`/`MODE` were remove
 - Requests without a `model` use `DEFAULT_MODEL` (default `claude-haiku-5.5`)
 - Copilot auth mirrors the Copilot CLI's identity (`Copilot-Integration-Id: copilot-developer-cli`); never impersonate other clients
 - The Copilot API URL is fixed in production builds: only binaries built with `-tags integration` (`cmd/server/upstream_integration.go`) can point at a fake API, so the GitHub token never leaves for another host. Keep any upstream override behind that tag
-- Docker runtime image: distroless `gcr.io/distroless/cc-debian13` with only the static server binary (no Copilot CLI, Node.js, or shell); it needs `GITHUB_TOKEN`. Health checks use `/server --healthcheck`.
+- Docker runtime image: distroless `gcr.io/distroless/static-debian13` with only the static server binary (no Copilot CLI, Node.js, or shell); it needs `GITHUB_TOKEN`. Health checks use `/server --healthcheck`.
