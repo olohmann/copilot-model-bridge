@@ -606,7 +606,7 @@ cosign verify \
 gh attestation verify oci://ghcr.io/olohmann/copilot-model-bridge:latest --owner olohmann
 ```
 
-Releases after 2.1.1 are signed in cosign 3's format: use cosign 3, or add `--new-bundle-format` with
+Releases from 2.1.2 on are signed in cosign 3's format: use cosign 3, or add `--new-bundle-format` with
 cosign 2.6. Cosign 2 verifies releases up to 2.1.1 without the flag.
 
 ## 🔀 Moving from ghcp-sdk-oai-wrapper
