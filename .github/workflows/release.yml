@@ -180,7 +180,7 @@ jobs:
       - name: Install cosign
         continue-on-error: true # cosign release downloads can be flaky
         id: cosign
-        uses: sigstore/cosign-installer@7e8b541eb2e61bf99390e1afd4be13a184e9ebc5 # v3
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
 
       - name: Sign image with cosign
         if: steps.cosign.outcome == 'success'
@@ -197,6 +197,20 @@ jobs:
           subject-name: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
           subject-digest: ${{ steps.build.outputs.digest }}
           push-to-registry: true
+
+      # cosign verify also accepts the provenance attestation, so look for the
+      # image signature itself. GHCR keeps both under one tag.
+      - name: Verify image signature
+        if: steps.cosign.outcome == 'success'
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          set -euo pipefail
+          cosign verify \
+            --certificate-identity "https://github.com/${GITHUB_WORKFLOW_REF}" \
+            --certificate-oidc-issuer "https://token.actions.githubusercontent.com" \
+            "${REGISTRY}/${IMAGE_NAME}@${DIGEST}" > signatures.json
+          jq -e 'any(.[]; .critical.type == "https://sigstore.dev/cosign/sign/v1")' signatures.json
 
   # ────────────────────────────────────────────────────────
   # Package and push Helm chart as OCI artifact
@@ -297,6 +311,8 @@ jobs:
             **Image digest:** `${{ needs.docker.outputs.digest }}`
 
             ### Verify image signature
+
+            Needs cosign 3; with cosign 2.6, add `--new-bundle-format`.
 
             ```bash
             cosign verify \

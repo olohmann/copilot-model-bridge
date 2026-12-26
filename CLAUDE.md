@@ -16,7 +16,7 @@ Behaviour a client can see over HTTP gets its test in `test/integration`: the re
 - Releases are triggered by pushing a `v*` tag (e.g., `v0.2.1`).
 - **Bug fixes after a release MUST use a new patch version.** Never retag an existing version that was already published. If v0.2.0 was released and a bug is found, the fix goes into v0.2.1. This applies even if the bug was discovered minutes after release.
 - The release pipeline runs: validate (build+test+lint) -> binaries (4 platforms) -> docker (multi-arch + trivy + cosign) -> helm -> github-release.
-- The Trivy scan and cosign signing steps are non-blocking (`continue-on-error: true`) because they depend on external infrastructure.
+- The Trivy scan and the cosign installation are non-blocking (`continue-on-error: true`) because they depend on external infrastructure; without cosign the image is published unsigned. Once cosign is installed, signing and the signature check must succeed.
 
 ## Commit Identity
 
