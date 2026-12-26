@@ -317,6 +317,21 @@ import Testing
             .filter { $0.hasPrefix(".providers.yaml.ghcp-") }
         #expect(leftovers.isEmpty)
     }
+
+    @Test func keepsOnlyTheNewestBackups() throws {
+        let f = try tempFile()
+        let dir = f.url.deletingLastPathComponent()
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let own = "providers.yaml.backup.ghcp.mine"
+        try Data().write(to: dir.appending(path: own))
+        try f.write("0", expecting: "")
+        for i in 1...7 {
+            try f.write("\(i)", expecting: "\(i - 1)", now: Date(timeIntervalSince1970: Double(i) * 86400))
+        }
+        let names = try FileManager.default.contentsOfDirectory(atPath: dir.path).filter { $0.contains(".backup.") }.sorted()
+        #expect(names.count == 6 && names.contains(own))
+        #expect(names.first == "providers.yaml.backup.ghcp.1970-01-04T000000Z")
+    }
 }
 
 @Suite struct AppBundleCheckTests {

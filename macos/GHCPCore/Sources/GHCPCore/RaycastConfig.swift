@@ -402,15 +402,44 @@ public struct RaycastConfigFile: Sendable {
             backup = b
         }
         let tmp = dir.appending(path: ".\(url.lastPathComponent).ghcp-\(UUID().uuidString)")
-        try Data(newText.utf8).write(to: tmp)
-        try fm.setAttributes([.posixPermissions: permissions], ofItemAtPath: tmp.path)
+        // The content may hold an API key, so the file is private from the start.
+        let fd = open(tmp.path, O_WRONLY | O_CREAT | O_EXCL, 0o600)
+        guard fd >= 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+        do {
+            let handle = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
+            try handle.write(contentsOf: Data(newText.utf8))
+            try handle.close()
+            try fm.setAttributes([.posixPermissions: permissions], ofItemAtPath: tmp.path)
+        } catch {
+            try? fm.removeItem(at: tmp)
+            throw error
+        }
         guard rename(tmp.path, url.path) == 0 else {
             let err = POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
             try? fm.removeItem(at: tmp)
             throw err
         }
         guard try read() == newText else { throw WriteError.verificationFailed }
+        pruneBackups()
         return backup
+    }
+
+    /// How many backups of the file are kept.
+    static let maxBackups = 5
+
+    /// Deletes all but the newest backups: old ones may hold old API keys.
+    /// Only names this type writes are considered.
+    private func pruneBackups() {
+        let fm = FileManager.default
+        let dir = url.deletingLastPathComponent()
+        let prefix = "\(url.lastPathComponent).backup.ghcp."
+        let backups = ((try? fm.contentsOfDirectory(atPath: dir.path)) ?? []).filter {
+            $0.hasPrefix(prefix) && $0.dropFirst(prefix.count).wholeMatch(of: /\d{4}-\d{2}-\d{2}T\d{6}Z/) != nil
+        }
+        // The timestamps sort chronologically.
+        for name in backups.sorted().dropLast(Self.maxBackups) {
+            try? fm.removeItem(at: dir.appending(path: name))
+        }
     }
 
     /// Deletes the file if it still contains `expected`, keeping a backup.
@@ -424,6 +453,7 @@ public struct RaycastConfigFile: Sendable {
         let backup = url.deletingLastPathComponent().appending(path: "\(url.lastPathComponent).backup.ghcp.\(stamp)")
         try? fm.removeItem(at: backup)
         try fm.moveItem(at: url, to: backup)
+        pruneBackups()
         return backup
     }
 }

@@ -157,7 +157,7 @@ private struct RequestDetail: View {
                 LabeledContent("Streaming", value: record.stream ? "Yes" : "No")
                 if let e = record.reasoningEffort { LabeledContent("Reasoning", value: e) }
                 if let a = record.attachments, a > 0 { LabeledContent("Attachments", value: "\(a)") }
-                if record.toolResume == true { LabeledContent("Tool round", value: "Resumed parked session") }
+                if record.toolResume == true { LabeledContent("Tool round", value: "Continues with tool results") }
             }
             if !record.toolNames.isEmpty {
                 Section("Tool calls") { ForEach(Array(record.toolNames.enumerated()), id: \.offset) { Text($0.element).font(.callout.monospaced()) } }
@@ -251,7 +251,6 @@ private struct HealthTab: View {
                     LabeledContent("OpenAI API", value: "http://\(s.listenAddr)/v1")
                     LabeledContent("Ollama API", value: "http://\(s.listenAddr)")
                     LabeledContent("Uptime", value: Format.uptime(s.uptimeSeconds))
-                    LabeledContent("Parked tool sessions", value: "\(s.parkedSessions)")
                     LabeledContent("Process ID", value: "\(s.pid)")
                 }
                 HStack {
