@@ -216,9 +216,9 @@ func toResponsesRequest(body map[string]json.RawMessage, summaries bool) (map[st
 		out["top_p"] = *req.TopP
 	}
 	if req.MaxCompletionTokens != nil {
-		out["max_output_tokens"] = *req.MaxCompletionTokens
+		out["max_output_tokens"] = responsesOutputLimit(*req.MaxCompletionTokens)
 	} else if req.MaxTokens != nil {
-		out["max_output_tokens"] = *req.MaxTokens
+		out["max_output_tokens"] = responsesOutputLimit(*req.MaxTokens)
 	}
 	if rf := req.ResponseFormat; rf != nil {
 		switch rf.Type {
@@ -245,6 +245,19 @@ func toResponsesRequest(body map[string]json.RawMessage, summaries bool) (map[st
 		}
 	}
 	return out, nil
+}
+
+// minResponsesOutput is the lowest max_output_tokens the Responses API accepts.
+const minResponsesOutput = 16
+
+// responsesOutputLimit raises small limits, which Chat Completions allows
+// (e.g. probes with max_tokens 1), to the Responses API's minimum. Invalid
+// limits are left for Copilot to report.
+func responsesOutputLimit(n int) int {
+	if n > 0 && n < minResponsesOutput {
+		return minResponsesOutput
+	}
+	return n
 }
 
 func toResponsesItems(m chatMessage) ([]any, error) {

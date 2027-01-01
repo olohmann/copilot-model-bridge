@@ -17,6 +17,11 @@ import (
 // configured.
 const defaultCompletionTimeout = 5 * time.Minute
 
+// copilotPromptTooLong is Copilot's error code for a prompt over the model's
+// limit. Clients get OpenAI's code and wording instead: gateways and agents
+// match on those to fall back to a larger model or compact the conversation.
+const copilotPromptTooLong = "model_max_prompt_tokens_exceeded"
+
 // usageOf converts Copilot usage; nil when none was reported.
 func usageOf(u *copilot.Usage) *oai.Usage {
 	if u == nil {
@@ -26,7 +31,7 @@ func usageOf(u *copilot.Usage) *oai.Usage {
 		PromptTokens:            u.InputTokens,
 		CompletionTokens:        u.OutputTokens,
 		TotalTokens:             u.InputTokens + u.OutputTokens,
-		PromptTokensDetails:     &oai.PromptTokensDetails{CachedTokens: u.CacheReadTokens},
+		PromptTokensDetails:     &oai.PromptTokensDetails{CachedTokens: u.CacheReadTokens, CacheWriteTokens: u.CacheWriteTokens},
 		CompletionTokensDetails: &oai.CompletionTokensDetails{ReasoningTokens: u.ReasoningTokens},
 	}
 }
@@ -52,6 +57,10 @@ func classify(ctx context.Context, err error) (int, oai.ErrorDetail) {
 		}
 		if e.Code != "" {
 			detail.Code = oai.StringPtr(e.Code)
+		}
+		if e.Code == copilotPromptTooLong {
+			detail.Code = oai.StringPtr("context_length_exceeded")
+			detail.Message = "This model's maximum context length is exceeded: " + e.Message
 		}
 		return status, detail
 	}

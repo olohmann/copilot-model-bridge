@@ -1,0 +1,60 @@
+# LiteLLM proxy in front of copilot-model-bridge; see "LiteLLM" in the README.
+#
+#   export BRIDGE_API_KEY=my-secret          # the bridge's API_KEY, or any value without one
+#   export LITELLM_MASTER_KEY=sk-$(openssl rand -hex 32)
+#   litellm --config docs/litellm-config.yaml
+#
+# In Docker or Kubernetes, replace 127.0.0.1:8080 with the bridge's address.
+
+model_list:
+  # Claude: Anthropic Messages API. No /v1 in api_base.
+  # Use Anthropic's spelling (claude-haiku-5-5), which LiteLLM has prices for.
+  - model_name: "claude-*"
+    litellm_params:
+      model: "anthropic/claude-*"
+      api_base: http://127.0.0.1:8080
+      api_key: os.environ/BRIDGE_API_KEY
+
+  # GPT: OpenAI Chat Completions and Responses APIs. With /v1 in api_base.
+  - model_name: "gpt-*"
+    litellm_params:
+      model: "openai/gpt-*"
+      api_base: http://127.0.0.1:8080/v1
+      api_key: os.environ/BRIDGE_API_KEY
+
+  # Gemini: Chat Completions only. With custom_openai/, LiteLLM translates its
+  # other APIs; openai/ would send them to /v1/responses, which Gemini lacks.
+  # LiteLLM's /v1/models does not list these; add an entry per model if needed.
+  - model_name: "gemini-*"
+    litellm_params:
+      model: "custom_openai/gemini-*"
+      api_base: http://127.0.0.1:8080/v1
+      api_key: os.environ/BRIDGE_API_KEY
+    model_info:
+      health_check_model: custom_openai/gemini-4-hydrogen
+
+  - model_name: text-embedding-3-small
+    litellm_params:
+      model: openai/text-embedding-3-small
+      api_base: http://127.0.0.1:8080/v1
+      api_key: os.environ/BRIDGE_API_KEY
+    model_info:
+      mode: embedding
+
+litellm_settings:
+  # Drop options a model does not support, such as stop for GPT models.
+  drop_params: true
+  # List the models the bridge offers, not every model LiteLLM knows.
+  check_provider_endpoint: true
+
+router_settings:
+  # Every retry is another Copilot request.
+  num_retries: 1
+  # Send prompts that are too long to a model with a larger context window.
+  context_window_fallbacks:
+    - claude-haiku-4-5: [claude-haiku-5-5]
+
+general_settings:
+  master_key: os.environ/LITELLM_MASTER_KEY
+  # Health checks are real completions that use Copilot quota.
+  background_health_checks: false

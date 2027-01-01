@@ -49,14 +49,8 @@ func ChatCompletions(client chatClient, logger *slog.Logger, opts Options) http.
 			return
 		}
 
-		data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxRequestBodySize))
-		if err != nil {
-			var tooLarge *http.MaxBytesError
-			if errors.As(err, &tooLarge) {
-				oai.WriteError(w, http.StatusRequestEntityTooLarge, "request body too large", "invalid_request_error")
-				return
-			}
-			oai.WriteError(w, http.StatusBadRequest, "invalid request body: "+err.Error(), "invalid_request_error")
+		data, ok := readBody(w, r)
+		if !ok {
 			return
 		}
 		var body map[string]json.RawMessage
@@ -110,6 +104,22 @@ func ChatCompletions(client chatClient, logger *slog.Logger, opts Options) http.
 			handleNonStreaming(ctx, w, client, body, &req, reqLogger)
 		}
 	}
+}
+
+// readBody reads the request body up to maxRequestBodySize. On failure it
+// writes the error response and returns false.
+func readBody(w http.ResponseWriter, r *http.Request) ([]byte, bool) {
+	data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxRequestBodySize))
+	if err == nil {
+		return data, true
+	}
+	var tooLarge *http.MaxBytesError
+	if errors.As(err, &tooLarge) {
+		oai.WriteError(w, http.StatusRequestEntityTooLarge, "request body too large", "invalid_request_error")
+	} else {
+		oai.WriteError(w, http.StatusBadRequest, "invalid request body: "+err.Error(), "invalid_request_error")
+	}
+	return nil, false
 }
 
 func requestedReasoningEffort(req *oai.ChatCompletionRequest) string {

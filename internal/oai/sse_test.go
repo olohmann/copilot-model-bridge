@@ -57,6 +57,26 @@ func TestNewCompletionID(t *testing.T) {
 	if len(id) < 10 || id[:9] != "chatcmpl-" {
 		t.Errorf("expected chatcmpl- prefix, got %s", id)
 	}
+
+	const workers, perWorker = 32, 500
+	ids := make(chan string, workers*perWorker)
+	var wg sync.WaitGroup
+	for range workers {
+		wg.Go(func() {
+			for range perWorker {
+				ids <- oai.NewCompletionID()
+			}
+		})
+	}
+	wg.Wait()
+	close(ids)
+	seen := map[string]bool{}
+	for id := range ids {
+		if seen[id] {
+			t.Fatalf("duplicate completion ID %s", id)
+		}
+		seen[id] = true
+	}
 }
 
 func TestSSEWriter(t *testing.T) {

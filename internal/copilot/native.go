@@ -44,28 +44,21 @@ func modelKey(id string) string {
 	return strings.ReplaceAll(dateSuffix.ReplaceAllString(id, ""), ".", "-")
 }
 
-// ResolveModelID finds the catalog model for id, also when a client spells
-// it the Anthropic way. Like lookupModel, it refreshes a stale catalog only
-// when neither spelling matches. listed is false when nothing matches.
-func (c *Client) ResolveModelID(ctx context.Context, id string) (m Model, listed bool, err error) {
-	key := modelKey(id)
-	for _, refresh := range []bool{false, true} {
-		models, err := c.models(ctx, refresh)
-		if err != nil {
-			return Model{}, false, err
-		}
-		for _, m := range models {
-			if m.ID == id {
-				return m, true, nil
-			}
-		}
-		for _, m := range models {
-			if modelKey(m.ID) == key {
-				return m, true, nil
-			}
+// findModel finds the model for id, also when a client spells it the
+// Anthropic way. An exact match wins.
+func findModel(models []Model, id string) (Model, bool) {
+	for _, m := range models {
+		if m.ID == id {
+			return m, true
 		}
 	}
-	return Model{}, false, nil
+	key := modelKey(id)
+	for _, m := range models {
+		if modelKey(m.ID) == key {
+			return m, true
+		}
+	}
+	return Model{}, false
 }
 
 // EventReader reads a Server-Sent Events stream event by event, keeping each

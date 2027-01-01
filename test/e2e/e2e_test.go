@@ -239,6 +239,29 @@ func TestChatCompletions_NonStreaming(t *testing.T) {
 	t.Logf("response: %s", body.Choices[0].Message.Content)
 }
 
+func TestEmbeddings(t *testing.T) {
+	for _, input := range []string{`"hello"`, `["hello","world"]`} {
+		resp, err := doRequest(t, "POST", "/v1/embeddings", strings.NewReader(`{"model":"text-embedding-3-small","dimensions":8,"input":`+input+`}`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		assertStatus(t, resp, http.StatusOK)
+		var body struct {
+			Data []struct {
+				Embedding []float64 `json:"embedding"`
+			} `json:"data"`
+			Usage struct {
+				PromptTokens int `json:"prompt_tokens"`
+			} `json:"usage"`
+		}
+		decodeJSON(t, resp.Body, &body)
+		if len(body.Data) == 0 || len(body.Data[0].Embedding) != 8 || body.Usage.PromptTokens == 0 {
+			t.Fatalf("input %s: %+v", input, body)
+		}
+	}
+}
+
 func TestChatCompletions_Streaming(t *testing.T) {
 	payload := fmt.Sprintf(`{
 		"model": %q,

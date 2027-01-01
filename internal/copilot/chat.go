@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"maps"
 	"net/http"
 	"strings"
 )
@@ -147,6 +148,10 @@ func (c *Client) ChatCompletion(ctx context.Context, body map[string]json.RawMes
 	}
 	if err != nil {
 		c.logger.Warn("model catalog unavailable; using /chat/completions", "model", model, "error", err)
+	}
+	if listed && m.ID != model {
+		body = maps.Clone(body)
+		body["model"], _ = json.Marshal(m.ID)
 	}
 	schema := wantsSchema(body)
 	if listed && schema && !m.StructuredOutputs {

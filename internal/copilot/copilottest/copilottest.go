@@ -25,6 +25,7 @@ type Model struct {
 	Hidden    bool // not in the model picker
 	Disabled  bool // policy not enabled
 	NoSchema  bool // no structured outputs
+	Embedding bool // an embedding model, not a chat model
 }
 
 // ChatModel is a model served by /chat/completions.
@@ -57,7 +58,7 @@ func (s *Server) SetModels(models []Model) {
 }
 
 // NewServer starts a fake API that lists models and answers POST
-// /chat/completions, /responses and /v1/messages with respond.
+// /chat/completions, /embeddings, /responses and /v1/messages with respond.
 func NewServer(t testing.TB, models []Model, respond http.HandlerFunc) *Server {
 	t.Helper()
 	s := &Server{requests: make(chan Request, 64), models: models}
@@ -77,6 +78,9 @@ func NewServer(t testing.TB, models []Model, respond http.HandlerFunc) *Server {
 					"supports": map[string]any{"vision": m.Vision, "tool_calls": true, "parallel_tool_calls": true,
 						"structured_outputs": !m.NoSchema, "reasoning_effort": m.Efforts},
 				},
+			}
+			if m.Embedding {
+				entry["capabilities"] = map[string]any{"type": "embeddings"}
 			}
 			if m.Disabled {
 				entry["policy"] = map[string]any{"state": "unconfigured"}
@@ -106,6 +110,7 @@ func NewServer(t testing.TB, models []Model, respond http.HandlerFunc) *Server {
 		respond(w, r)
 	}
 	mux.HandleFunc("POST /chat/completions", completion)
+	mux.HandleFunc("POST /embeddings", completion)
 	mux.HandleFunc("POST /responses", completion)
 	mux.HandleFunc("POST /v1/messages", completion)
 	mux.HandleFunc("POST /v1/messages/count_tokens", completion)

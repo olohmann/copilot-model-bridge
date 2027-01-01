@@ -28,6 +28,7 @@ streaming, tool calling, vision, reasoning, structured output, and file attachme
 [Features](#-features) ·
 [Configuration](#%EF%B8%8F-configuration) ·
 [API guide](#-api-guide) ·
+[LiteLLM](#-litellm) ·
 [macOS app](#-copilot-model-bridge-for-macos) ·
 [Raycast](#-raycast) ·
 [Deploy](#-deploy) ·
@@ -51,7 +52,7 @@ OpenAI SDK · Raycast · LangChain · curl     Codex     Claude Code     Ollama 
 
 | | |
 |---|---|
-| 🔌 **Every client API, one port** | OpenAI-compatible (`/v1/chat/completions`, `/v1/models`) and Ollama-compatible (`/api/chat`, `/api/generate`, `/api/tags`, …), with tools, reasoning and structured output on both. |
+| 🔌 **Every client API, one port** | OpenAI-compatible (`/v1/chat/completions`, `/v1/embeddings`, `/v1/models`) and Ollama-compatible (`/api/chat`, `/api/generate`, `/api/tags`, …), with tools, reasoning and structured output on both. |
 | 🤖 **Coding agents** | [Claude Code](#-claude-code-and-codex) (`/v1/messages`) and [Codex](#-claude-code-and-codex) (`/v1/responses`) run on your Copilot models, relayed natively without translation. |
 | ⚡ **Streaming** | SSE for OpenAI clients and NDJSON for Ollama clients, with explicit error events instead of silent hangs. |
 | 🛠️ **Tool calling** | Structured OpenAI `tool_calls`, executed by **your** client. Supports multi-round flows, parallel calls, and tools discovered mid-turn. |
@@ -132,7 +133,7 @@ call `GET /v1/models`. Ollama clients use the same server: `OLLAMA_HOST=http://l
 | `GITHUB_TOKEN` | | *(empty)* | GitHub token for Copilot; when empty, `gh auth token` is used |
 | `GH_PATH` | | *(auto)* | Path to the GitHub CLI; defaults to `gh` on `PATH`, then the Homebrew locations |
 | `LOG_LEVEL` | | `info` | `debug`, `info`, `warn`, or `error` |
-| `COMPLETION_TIMEOUT` | | `5m` | Total budget of one chat request, to the last byte (OpenAI and Ollama chat) |
+| `COMPLETION_TIMEOUT` | | `5m` | Total budget of one chat or embeddings request, to the last byte (OpenAI and Ollama APIs) |
 | `AGENT_COMPLETION_TIMEOUT` | | `30m` | Total budget of one `/v1/responses` or `/v1/messages` request (agent turns run longer) |
 | `SSE_KEEPALIVE_INTERVAL` | | `15s` | Silence before a stream gets a keepalive (`: keepalive` comment; `ping` event on `/v1/messages`); `0` disables |
 | `ADMIN_ADDR` | | *(disabled)* | Loopback `host:port` for the [admin API](docs/admin-api.md) (`127.0.0.1:0` picks a free port) |
@@ -172,9 +173,12 @@ Anthropic and Ollama clients at `http://<host>:8080`. The
 | `POST /v1/chat/completions`: chat, SSE streaming, tools | `POST /api/chat`: chat, NDJSON streaming, tools | `GET /models`: models page |
 | `POST /v1/responses`: Responses API, for [Codex](#-claude-code-and-codex) | `POST /api/generate`: prompt completion | `GET /openapi.json`: API description |
 | `POST /v1/messages`, `/v1/messages/count_tokens`: Messages API, for [Claude Code](#-claude-code-and-codex) | `GET /api/tags`, `POST /api/show`, `GET /api/ps`: models | `GET /healthz`, `GET /metrics` |
-| `GET /v1/models`, `GET /v1/models/{id}`: models and capabilities | `GET /api/version`, `GET /` *(no auth)* | |
+| `POST /v1/embeddings`: embedding vectors | `GET /api/version`, `GET /` *(no auth)* | |
+| `GET /v1/models`, `GET /v1/models/{id}`: models and capabilities | | |
 
 With `API_KEY` set, clients send it as `Authorization: Bearer <key>` or `x-api-key: <key>`.
+
+Model names also work in Anthropic's spelling: `claude-haiku-5-5` means `claude-haiku-5.5`.
 
 <details>
 <summary><b>⚡ Streaming</b></summary>
@@ -279,6 +283,24 @@ format:
 </details>
 
 <details>
+<summary><b>🧲 Embeddings</b></summary>
+
+```bash
+curl http://localhost:8080/v1/embeddings \
+  -H "Authorization: Bearer my-secret" -H "Content-Type: application/json" \
+  -d '{"model": "text-embedding-3-small", "input": ["first text", "second text"]}'
+```
+
+- `model` is required; `DEFAULT_MODEL` is a chat model. Embedding models are not listed in
+  `/v1/models`.
+- `input` is a string or an array of strings, up to 512 per request. Copilot does not accept
+  token arrays, which some clients send by default (LangChain: set
+  `check_embedding_ctx_length=False`).
+- `dimensions` and `encoding_format` (`float` or `base64`) are supported.
+
+</details>
+
+<details>
 <summary><b>🦙 Ollama API</b></summary>
 
 The Ollama endpoints follow the current Ollama API, so the official `ollama` libraries and
@@ -304,6 +326,8 @@ Ollama-based apps work unchanged:
 - Copilot errors are returned explicitly; they are never reported as empty "successful" answers.
 - Errors before streaming starts keep Copilot's HTTP status, error type, code and `Retry-After`
   header. Network failures and truncated responses return **502**; a timeout returns **504**.
+- A prompt over the model's limit returns **400** with OpenAI's code `context_length_exceeded` on
+  `/v1/chat/completions`, so clients can compact the conversation or switch models.
 - Request bodies over 50 MB return **413**.
 - After SSE has started, failures are sent as an OpenAI `error` event followed by `[DONE]`,
   without a `finish_reason`.
@@ -318,11 +342,12 @@ Ollama-based apps work unchanged:
 Responses report the token usage Copilot reports for the request:
 
 - OpenAI: `usage` with `prompt_tokens`, `completion_tokens`, `total_tokens`,
-  `prompt_tokens_details.cached_tokens` and `completion_tokens_details.reasoning_tokens`.
+  `prompt_tokens_details` (`cached_tokens`, `cache_write_tokens`) and
+  `completion_tokens_details.reasoning_tokens`.
   Streams include it only when `stream_options.include_usage` is set.
 - Ollama: `prompt_eval_count` and `eval_count` on the final response.
 
-Prompt token counts include cached tokens. Token usage and cost are also exported as Prometheus
+Prompt token counts include cache reads and writes. Token usage and cost are also exported as Prometheus
 metrics and recorded per request for the [admin API](docs/admin-api.md).
 
 Usage is omitted when Copilot reports none.
@@ -372,6 +397,45 @@ The [Mac app](#-copilot-model-bridge-for-macos) can write both configurations fo
 - Tool results continue the turn: such requests are sent with `X-Initiator: agent`, so Copilot
   counts one premium request per prompt, not per tool round.
 - Long turns get `AGENT_COMPLETION_TIMEOUT` (30 minutes) and keepalives while the model thinks.
+
+## 🚦 LiteLLM
+
+The [LiteLLM](https://docs.litellm.ai/) proxy can sit in front of the server to add virtual keys,
+budgets and fallbacks. Start from [`docs/litellm-config.yaml`](docs/litellm-config.yaml):
+
+```bash
+pip install 'litellm[proxy]'
+export BRIDGE_API_KEY=my-secret                          # the server's API_KEY
+export LITELLM_MASTER_KEY=sk-$(openssl rand -hex 32)
+litellm --config docs/litellm-config.yaml
+```
+
+| Models | LiteLLM model | `api_base` |
+|---|---|---|
+| Claude | `anthropic/<model>` | `http://127.0.0.1:8080` (no `/v1`) |
+| GPT, embeddings | `openai/<model>` | `http://127.0.0.1:8080/v1` |
+| Gemini | `custom_openai/<model>` | `http://127.0.0.1:8080/v1` |
+
+With these prefixes, every model works on LiteLLM's `/v1/chat/completions`, `/v1/messages` and
+`/v1/responses`. `openai/` works for GPT models only: LiteLLM sends its Messages and Responses
+requests to `/v1/responses`, which Claude and Gemini models don't support.
+
+- **Claude names:** use Anthropic's spelling (`claude-haiku-5-5`). LiteLLM has no prices for
+  Copilot's (`claude-haiku-5.5`) and records those requests without a cost.
+- **Costs** are LiteLLM's list-price estimates, not what Copilot bills. Models it has no price for,
+  such as Gemini here, need `input_cost_per_token` and `output_cost_per_token`.
+- **Health checks and retries** are real requests that use Copilot quota. Keep
+  `background_health_checks` off and `num_retries` low.
+- **Context-window fallbacks** work for Claude models and for chat requests. They don't work for
+  requests that LiteLLM sends to `/v1/responses`, which include chat with Codex models: that API
+  relays Copilot's own error, which LiteLLM doesn't recognize.
+- **Model list:** Gemini models work but are missing from LiteLLM's `/v1/models`, because it can't
+  expand wildcards for `custom_openai/`. Add an entry per model to list them.
+- **Docker:** from another container, use the server's service name instead of `127.0.0.1`, and
+  set `API_KEY`.
+
+LiteLLM also has its own `github_copilot/` provider, which needs no extra server. By default it
+identifies itself to Copilot as VS Code; this server identifies itself as the Copilot CLI.
 
 ## 🔎 Exploring models
 
@@ -582,6 +646,7 @@ as one streaming HTTP request; buffered responses are assembled from the stream.
   and requests with `file` parts or JSON schemas are translated to `/responses` or the
   Anthropic-style `/v1/messages`. Options with no
   equivalent there, such as `presence_penalty`, return **HTTP 400** instead of being dropped.
+  Output limits below 16 tokens are raised to 16, the Responses API's minimum.
 - Authentication mirrors the Copilot CLI: the GitHub token is the bearer, with the CLI's
   integration ID; the account's API endpoint, login and quota come from GitHub at startup.
 - The model catalog is cached for ten minutes.

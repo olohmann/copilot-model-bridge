@@ -149,13 +149,23 @@ func (c *Client) Start(ctx context.Context) error {
 // Stop releases resources. It exists for symmetry with Start.
 func (c *Client) Stop() {}
 
-// ResolveModel returns model, or the configured default model when model is
-// empty. The result is empty only when neither is set.
+// ResolveModel returns the catalog ID of model, or of the configured default
+// model when model is empty. It uses the cached catalog only; models not in it
+// are returned as they are. The result is empty only when neither is set.
 func (c *Client) ResolveModel(model string) string {
-	if model != "" || c == nil {
+	if c == nil {
 		return model
 	}
-	return c.defaultModel
+	if model == "" {
+		model = c.defaultModel
+	}
+	c.catalogMu.Lock()
+	models := c.catalog
+	c.catalogMu.Unlock()
+	if m, ok := findModel(models, model); ok {
+		return m.ID
+	}
+	return model
 }
 
 func (c *Client) apiBase() string {
@@ -484,7 +494,13 @@ func (c *Client) setCatalogLocked(cat *catalogResponse) {
 	}
 	c.history.update(models, now, c.logger)
 	c.catalog, c.catalogAt = models, now
-	ids := make([]string, 0, len(models))
+	ids := make([]string, 0, len(cat.Data))
+	for _, m := range cat.Data {
+		// Embedding models are not listed, but their usage is metered.
+		if m.Capabilities.Type == "embeddings" {
+			ids = append(ids, m.ID)
+		}
+	}
 	available := 0
 	for _, m := range models {
 		ids = append(ids, m.ID)
@@ -512,18 +528,17 @@ func (c *Client) fetchCatalog(ctx context.Context) (*catalogResponse, error) {
 	return &cat, nil
 }
 
-// lookupModel finds a catalog model, refreshing a stale catalog once when the
-// model is unknown. ok is false when the model is not listed.
+// lookupModel finds a catalog model, also by an Anthropic-style spelling of its
+// ID, refreshing a stale catalog once when the model is unknown. ok is false
+// when the model is not listed.
 func (c *Client) lookupModel(ctx context.Context, id string) (Model, bool, error) {
 	for _, refresh := range []bool{false, true} {
 		models, err := c.models(ctx, refresh)
 		if err != nil {
 			return Model{}, false, err
 		}
-		for _, m := range models {
-			if m.ID == id {
-				return m, true, nil
-			}
+		if m, ok := findModel(models, id); ok {
+			return m, true, nil
 		}
 	}
 	return Model{}, false, nil

@@ -40,6 +40,7 @@ var catalog = []copilottest.Model{
 	{ID: "retired-model", Endpoints: []string{"/chat/completions"}, Disabled: true},
 	// Copilot lists some older models without supported_endpoints.
 	{ID: "legacy-gpt", Hidden: true},
+	{ID: "embed-test", Hidden: true, Embedding: true},
 }
 
 var discard = slog.New(slog.NewTextHandler(io.Discard, nil))
@@ -120,6 +121,9 @@ func (e *env) dispatch(w http.ResponseWriter, r *http.Request) {
 	switch r.URL.Path {
 	case "/chat/completions":
 		copilottest.SSE(w, copilottest.ChatText("Hello from chat", 11, 3)...)
+	case "/embeddings":
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, `{"data":[{"object":"embedding","index":0,"embedding":[0.5,-1.25]},{"object":"embedding","index":1,"embedding":[1,2]}],"usage":{"prompt_tokens":7,"total_tokens":7}}`)
 	case "/responses":
 		writeSSE(w, responsesText("Hello from responses", 12, 4))
 	case "/v1/messages":

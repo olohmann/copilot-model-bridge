@@ -14,7 +14,7 @@ import (
 
 // Anthropic-style IDs match the cached catalog; they must not force the
 // catalog refetch that unknown models trigger.
-func TestResolveModelID_UsesCachedCatalog(t *testing.T) {
+func TestLookupModel_UsesCachedCatalog(t *testing.T) {
 	var fetches atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
@@ -34,7 +34,7 @@ func TestResolveModelID_UsesCachedCatalog(t *testing.T) {
 	if err := c.Start(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if _, listed, err := c.ResolveModelID(ctx, "claude-x-5.5"); !listed || err != nil {
+	if _, listed, err := c.LookupModel(ctx, "claude-x-5.5"); !listed || err != nil {
 		t.Fatalf("exact id: %v %v", listed, err)
 	}
 	before := fetches.Load()
@@ -42,7 +42,7 @@ func TestResolveModelID_UsesCachedCatalog(t *testing.T) {
 	c.catalogMu.Lock()
 	c.catalogTried = time.Time{}
 	c.catalogMu.Unlock()
-	if m, listed, err := c.ResolveModelID(ctx, "claude-x-5-5"); !listed || err != nil || m.ID != "claude-x-5.5" {
+	if m, listed, err := c.LookupModel(ctx, "claude-x-5-5"); !listed || err != nil || m.ID != "claude-x-5.5" {
 		t.Fatalf("dashed id: %v %v %v", m.ID, listed, err)
 	}
 	if n := fetches.Load() - before; n != 0 {

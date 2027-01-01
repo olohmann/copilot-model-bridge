@@ -41,7 +41,7 @@ type Options struct {
 // Client is the Copilot client the handlers use.
 type Client interface {
 	ResolveModel(model string) string
-	ResolveModelID(ctx context.Context, id string) (copilot.Model, bool, error)
+	LookupModel(ctx context.Context, id string) (copilot.Model, bool, error)
 	ListModels(ctx context.Context) ([]copilot.Model, error)
 	Forward(ctx context.Context, path string, body []byte, stream bool, header http.Header, initiator string) (*http.Response, error)
 }
@@ -217,7 +217,7 @@ func readRequest(w http.ResponseWriter, r *http.Request, client Client, a api) (
 		return nil, "", false
 	}
 	model = client.ResolveModel(model)
-	m, listed, err := client.ResolveModelID(r.Context(), model)
+	m, listed, err := client.LookupModel(r.Context(), model)
 	if e, ok := copilot.AsError(err); ok && e.Status == http.StatusUnauthorized {
 		writeError(w, a, failure{http.StatusUnauthorized, "authentication_error", e.Message})
 		return nil, "", false

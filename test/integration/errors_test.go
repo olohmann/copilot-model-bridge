@@ -80,6 +80,7 @@ var apiCalls = []apiCall{
 	{"openai", "/v1/chat/completions", "/chat/completions", `{"model":"gpt-chat","messages":[{"role":"user","content":"Hi"}]}`, openAIError},
 	{"openai stream", "/v1/chat/completions", "/chat/completions", `{"model":"gpt-chat","stream":true,"messages":[{"role":"user","content":"Hi"}]}`, openAIError},
 	{"openai via responses", "/v1/chat/completions", "/responses", `{"model":"gpt-resp","messages":[{"role":"user","content":"Hi"}]}`, openAIError},
+	{"embeddings", "/v1/embeddings", "/embeddings", `{"model":"embed-test","input":"Hi"}`, openAIError},
 	{"ollama", "/api/chat", "/chat/completions", `{"model":"gpt-chat","stream":false,"messages":[{"role":"user","content":"Hi"}]}`, ollamaError},
 	{"ollama stream", "/api/chat", "/chat/completions", `{"model":"gpt-chat","messages":[{"role":"user","content":"Hi"}]}`, ollamaError},
 	{"ollama generate", "/api/generate", "/chat/completions", `{"model":"gpt-chat","prompt":"Hi"}`, ollamaError},

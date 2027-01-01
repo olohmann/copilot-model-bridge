@@ -27,6 +27,7 @@ var PublicPaths = []string{"/", "/healthz", "/metrics", "/api/version", "/models
 // activity log.
 var TrackedPaths = map[string]string{
 	"/v1/chat/completions": "openai",
+	"/v1/embeddings":       "openai",
 	"/v1/responses":        "responses",
 	"/v1/messages":         "anthropic",
 	"/api/chat":            "ollama",
@@ -53,6 +54,7 @@ func Routes(client *copilot.Client, cfg *config.Config, version string, logger *
 
 		{"/v1/chat/completions", handler.ChatCompletions(client, logger,
 			handler.Options{CompletionTimeout: cfg.CompletionTimeout, SSEKeepAlive: cfg.SSEKeepAlive})},
+		{"/v1/embeddings", handler.Embeddings(client, logger, handler.Options{CompletionTimeout: cfg.CompletionTimeout})},
 		{"/v1/models", handler.Models(client, logger)},
 		{"GET /v1/models/{id}", handler.Model(client, logger)},
 

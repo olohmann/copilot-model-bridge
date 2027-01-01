@@ -1,6 +1,7 @@
 package oai
 
 import (
+	"crypto/rand"
 	"encoding/json"
 	"strings"
 	"time"
@@ -241,7 +242,8 @@ type Usage struct {
 
 // PromptTokensDetails breaks down prompt tokens.
 type PromptTokensDetails struct {
-	CachedTokens int64 `json:"cached_tokens"`
+	CachedTokens     int64 `json:"cached_tokens"`
+	CacheWriteTokens int64 `json:"cache_write_tokens"`
 }
 
 // CompletionTokensDetails breaks down completion tokens.
@@ -258,6 +260,28 @@ type ChatCompletionChunk struct {
 	Choices           []Choice `json:"choices"`
 	Usage             *Usage   `json:"usage,omitempty"`
 	SystemFingerprint string   `json:"system_fingerprint,omitempty"`
+}
+
+// EmbeddingsResponse is the POST /v1/embeddings response.
+type EmbeddingsResponse struct {
+	Object string           `json:"object"`
+	Data   []Embedding      `json:"data"`
+	Model  string           `json:"model"`
+	Usage  *EmbeddingsUsage `json:"usage,omitempty"`
+}
+
+// Embedding is the vector of one input: an array of numbers, or a base64
+// string when the request asked for it.
+type Embedding struct {
+	Object    string          `json:"object"`
+	Index     int             `json:"index"`
+	Embedding json.RawMessage `json:"embedding"`
+}
+
+// EmbeddingsUsage is the token usage of an embeddings request.
+type EmbeddingsUsage struct {
+	PromptTokens int64 `json:"prompt_tokens"`
+	TotalTokens  int64 `json:"total_tokens"`
 }
 
 // ModelObject is a model in GET /v1/models. It carries the fields of both the
@@ -332,7 +356,8 @@ func StringPtr(s string) *string {
 	return &s
 }
 
-// randomID produces a simple unique ID suffix.
+// randomID returns a unique ID suffix. Gateways use completion IDs as keys, so
+// concurrent requests must never share one.
 func randomID() string {
-	return time.Now().Format("20060102150405.000000000")
+	return rand.Text()
 }

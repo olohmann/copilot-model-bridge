@@ -69,9 +69,9 @@ In `usage`, `input_tokens` is the whole prompt, including `cache_read_tokens` an
 `cache_write_tokens`; `reasoning_tokens` are part of `output_tokens`. `cost` is the billed cost
 Copilot reports for the request, in AI units (0 when not reported).
 
-`api` is `openai` (`/v1/chat/completions`), `responses` (`/v1/responses`), `anthropic`
-(`/v1/messages`) or `ollama`. `client` is a label derived from the User-Agent, e.g. `Claude Code`,
-`Codex`, `Raycast` or `OpenAI Python`.
+`api` is `openai` (`/v1/chat/completions`, `/v1/embeddings`), `responses` (`/v1/responses`),
+`anthropic` (`/v1/messages`) or `ollama`. `client` is a label derived from the User-Agent, e.g.
+`Claude Code`, `Codex`, `Raycast` or `OpenAI Python`.
 
 `outcome` has one of these values:
 

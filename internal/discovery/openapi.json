@@ -27,7 +27,7 @@
   "tags": [
     {
       "name": "OpenAI",
-      "description": "OpenAI Chat Completions API. Point OpenAI clients at `<server>/v1`."
+      "description": "OpenAI Chat Completions and Embeddings APIs. Point OpenAI clients at `<server>/v1`."
     },
     {
       "name": "Agents",
@@ -140,6 +140,200 @@
           },
           "504": {
             "description": "The completion timed out.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OpenAIError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/embeddings": {
+      "post": {
+        "tags": [
+          "OpenAI"
+        ],
+        "operationId": "createEmbeddings",
+        "summary": "Create embeddings",
+        "description": "Returns embedding vectors from a Copilot embedding model such as `text-embedding-3-small`. Embedding models are not listed by `/v1/models`, and there is no default model.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "model",
+                  "input"
+                ],
+                "additionalProperties": true,
+                "properties": {
+                  "model": {
+                    "type": "string",
+                    "description": "Embedding model ID, e.g. `text-embedding-3-small`."
+                  },
+                  "input": {
+                    "description": "One text or an array of texts. Copilot accepts up to 512 per request and no token arrays.",
+                    "oneOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      }
+                    ]
+                  },
+                  "dimensions": {
+                    "type": "integer",
+                    "description": "Length of the vectors, for models that support it."
+                  },
+                  "encoding_format": {
+                    "type": "string",
+                    "enum": [
+                      "float",
+                      "base64"
+                    ],
+                    "default": "float",
+                    "description": "`base64` returns each vector as base64-encoded little-endian 32-bit floats."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The vectors.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "object",
+                    "data",
+                    "model"
+                  ],
+                  "properties": {
+                    "object": {
+                      "type": "string",
+                      "enum": [
+                        "list"
+                      ]
+                    },
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "object",
+                          "index",
+                          "embedding"
+                        ],
+                        "properties": {
+                          "object": {
+                            "type": "string",
+                            "enum": [
+                              "embedding"
+                            ]
+                          },
+                          "index": {
+                            "type": "integer",
+                            "description": "Position of the text in `input`."
+                          },
+                          "embedding": {
+                            "oneOf": [
+                              {
+                                "type": "array",
+                                "items": {
+                                  "type": "number"
+                                }
+                              },
+                              {
+                                "type": "string"
+                              }
+                            ]
+                          }
+                        }
+                      }
+                    },
+                    "model": {
+                      "type": "string"
+                    },
+                    "usage": {
+                      "type": "object",
+                      "description": "Omitted when Copilot reports none.",
+                      "properties": {
+                        "prompt_tokens": {
+                          "type": "integer"
+                        },
+                        "total_tokens": {
+                          "type": "integer"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request, e.g. an unknown model or token arrays as input.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OpenAIError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong API key, or the server is not signed in to GitHub.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OpenAIError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The request body exceeds 50 MB.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OpenAIError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Copilot rate limit or quota exceeded; `Retry-After` is passed on when Copilot sends it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OpenAIError"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Copilot failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OpenAIError"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "The request timed out.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1443,6 +1637,9 @@
             "type": "object",
             "properties": {
               "cached_tokens": {
+                "type": "integer"
+              },
+              "cache_write_tokens": {
                 "type": "integer"
               }
             }

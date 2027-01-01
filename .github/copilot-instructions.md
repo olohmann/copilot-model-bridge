@@ -33,7 +33,7 @@ This is an HTTP server that serves the OpenAI and Ollama chat APIs on one port a
 
 **Request flow:** HTTP request → auth middleware → handler → `copilot.Client.ChatCompletion` (one streaming upstream request; OpenAI Chat Completions body) → handler relays chunks, or assembles them for buffered responses → API-specific response.
 
-- **OpenAI**: `/v1/chat/completions`, `/v1/models`, `/v1/models/{id}`. Streaming via SSE.
+- **OpenAI**: `/v1/chat/completions`, `/v1/embeddings`, `/v1/models`, `/v1/models/{id}`. Streaming via SSE.
 - **Agents** (`internal/native`): `/v1/responses` (Codex) and `/v1/messages`, `/v1/messages/count_tokens` (Claude Code), relayed byte for byte to the same Copilot API (`copilot.Client.Forward`); the server only resolves the model, checks its family, sets `X-Initiator`, and taps the stream for metering (`copilot.Tap`).
 - **Ollama**: `/api/chat`, `/api/generate`, `/api/tags`, `/api/show`, `/api/ps`, `/api/version`, `/`. Streaming via NDJSON.
 - **Server**: `/healthz`, `/metrics`, `/models` (HTML), `/openapi.json`. Routes and middleware live in `internal/server`; a test requires every route to be in `internal/discovery/openapi.json` and the spec's `security: []` to match `PublicPaths`, so update the spec with any route change.
@@ -43,7 +43,7 @@ The server is stateless: clients send the full conversation, including tool call
 ### Key packages
 
 - `internal/copilot` — Copilot HTTP client: token (`GITHUB_TOKEN`, else `gh auth token`), account/endpoint lookup, model catalog, and `ChatCompletion()`, which forwards natively to `/chat/completions` or translates to `/responses` (Responses-only models, files) or `/v1/messages` (Claude with files). Auth mirrors the Copilot CLI's identity (`Copilot-Integration-Id: copilot-developer-cli`); never impersonate other clients. `copilottest` is the fake upstream for tests.
-- `internal/handler` — OpenAI HTTP handlers. `chat.go` handles `/v1/chat/completions` with streaming (SSE) and non-streaming paths.
+- `internal/handler` — OpenAI HTTP handlers. `chat.go` handles `/v1/chat/completions` with streaming (SSE) and non-streaming paths; `embeddings.go` handles `/v1/embeddings`.
 - `internal/oai` — OpenAI-compatible request/response types and SSE writing utilities.
 - `internal/ollama` — **Self-contained** Ollama-compatible module: types, NDJSON streaming writer, and all handlers. Has zero imports from `internal/oai` or `internal/handler`.
 - `internal/middleware` — Bearer token auth with configurable exempt paths. API-format-agnostic (no dependency on `oai` or `ollama`).

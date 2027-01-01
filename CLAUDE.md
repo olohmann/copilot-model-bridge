@@ -27,7 +27,7 @@ Behaviour a client can see over HTTP gets its test in `test/integration`: the re
 
 HTTP server in front of Copilot's model API over HTTPS, serving on one port:
 
-- OpenAI-compatible endpoints (`/v1/chat/completions`, `/v1/models`)
+- OpenAI-compatible endpoints (`/v1/chat/completions`, `/v1/embeddings`, `/v1/models`)
 - Ollama-compatible endpoints (`/api/chat`, `/api/generate`, `/api/tags`, etc.)
 - Agent endpoints in `internal/native`: `/v1/responses` (Codex) and `/v1/messages` (Claude Code), relayed byte for byte to the same Copilot API
 - `/models` (HTML) and `/openapi.json` from `internal/discovery`; every route in `internal/server` must be in the spec (a test enforces it)
